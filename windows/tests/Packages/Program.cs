@@ -92,7 +92,7 @@ static class Program
         Check(Exact(x86, "master", "mdpi", "x86_64"), "all x86 splits match bundletool byte for byte");
         Reject(() => PackageReader.Prepare(new[] { apks }, Temp, new DeviceSpec { Abis = new[] { "mips" }, Sdk = 34, Density = 240 }), "incompatible ABI");
         Reject(() => PackageReader.Prepare(new[] { apks }, Temp, new DeviceSpec { Sdk = 23 }), "incompatible SDK");
-        var loose = arm.Apks.Reverse().ToArray();
+        var loose = Enumerable.Reverse(arm.Apks).ToArray();
         var grouped = PackageReader.Group(loose).Single();
         Check(grouped[0] == arm.Apks[0] && grouped.Length == loose.Length, "real splits group with base first");
         Check(PackageReader.Prepare(grouped, Temp, Arm).Apks.Length == grouped.Length, "prepare loose splits");
