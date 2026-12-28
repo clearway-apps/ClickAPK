@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text;
 using ClickAPK.Adb;
 
 static class Program
@@ -30,9 +31,14 @@ static class Program
         {
             if (args[0] == "wait") { await Task.Delay(30000); return; }
             if (args[0] != "echo") throw new InvalidOperationException();
-            Console.WriteLine(string.Join("|", args.Skip(1)));
-            Console.WriteLine(await Console.In.ReadLineAsync());
-            Console.Error.WriteLine("模拟输出");
+            // Mirror adb's UTF-8 pipes independently of the Windows console code page.
+            var encoding = new UTF8Encoding(false);
+            using var input = new StreamReader(Console.OpenStandardInput(), encoding);
+            using var output = new StreamWriter(Console.OpenStandardOutput(), encoding);
+            using var error = new StreamWriter(Console.OpenStandardError(), encoding);
+            output.WriteLine(string.Join("|", args.Skip(1)));
+            output.WriteLine(await input.ReadLineAsync());
+            error.WriteLine("模拟输出");
             return;
         }
         var root = Directory.CreateTempSubdirectory("clickapk-adb-");
@@ -55,7 +61,8 @@ static class Program
         var runner = new AdbRunner(exe);
         string[] sent = { "中文 路径", "foo&bar", "C:\\some path\\", "a\"b", "", "a\\\"b" };
         var r = await runner.RunAsync(prefix.Concat(new[] { "echo" }).Concat(sent).ToArray(), 10, Ct, "012345");
-        Check(r.ExitCode == 0 && r.Output.Replace("\r", "") == string.Join("|", sent) + "\n012345", "argument round-trip");
+        Check(r.ExitCode == 0 && r.Output.Replace("\r", "") == string.Join("|", sent) + "\n012345",
+              $"argument round-trip (exit {r.ExitCode}, output: {r.Output}, stderr: {r.Error})");
         Check(r.Error == "模拟输出", "UTF-8 stderr");
         using var cts = new CancellationTokenSource(100);
         string[] sleep = prefix.Concat(new[] { "wait" }).ToArray();
