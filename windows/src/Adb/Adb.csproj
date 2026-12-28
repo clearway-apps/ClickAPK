@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>ClickAPK.Adb</AssemblyName>
+    <RootNamespace>ClickAPK.Adb</RootNamespace>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+</Project>

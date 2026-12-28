@@ -1,0 +1,359 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Text.RegularExpressions;
+
+namespace ClickAPK.Packages;
+
+public sealed class PackageInfo
+{
+    public string FilePath { get; internal set; }
+    public string PackageName { get; internal set; }
+    public string Label { get; internal set; }
+    public string VersionName { get; internal set; }
+    public string SplitName { get; internal set; }
+    public long VersionCode { get; internal set; }
+    public int MinSdk { get; internal set; }
+    public int TargetSdk { get; internal set; }
+    public byte[] Icon { get; internal set; }
+    internal bool Container { get; set; }
+}
+
+public sealed class DeviceSpec
+{
+    public int Sdk { get; set; }
+    public int Density { get; set; }
+    public string[] Abis { get; set; } = Array.Empty<string>();
+    public string Locale { get; set; }
+}
+
+public sealed class PreparedPackage
+{
+    public string[] Apks { get; internal set; }
+    public Dictionary<string, string> Obbs { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+}
+
+public static class PackageReader
+{
+    private const int MiB = 1024 * 1024;
+    private const long MaxFile = 2L * 1024 * MiB;
+    private static readonly Regex PackageId = new Regex(@"\A[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)*\z", RegexOptions.CultureInvariant);
+
+    // Clip actual output as well as advertised length. Entry sizes are supplied by the input.
+    private static void Copy(ZipArchiveEntry entry, Stream target, long limit, uint? checksum = null)
+    {
+        if (entry.Length > limit) throw new InvalidDataException("安装包中的文件过大。");
+        using var input = entry.Open();
+        byte[] buffer = new byte[81920];
+        long total = 0;
+        uint crc = uint.MaxValue;
+        int n;
+        while ((n = input.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            total += n;
+            if (total > entry.Length) throw new InvalidDataException("压缩包中的文件大小不匹配。");
+            if (checksum.HasValue) crc = ZipIntegrity.Update(crc, buffer, n);
+            target.Write(buffer, 0, n);
+        }
+        if (total != entry.Length) throw new InvalidDataException("压缩包中的文件不完整。");
+        if (checksum.HasValue && ~crc != checksum.Value) throw new InvalidDataException("安装包文件校验失败，请重新获取文件。");
+    }
+
+    internal static byte[] Bytes(ZipArchiveEntry entry, int limit)
+    {
+        if (entry == null) return null;
+        if (entry.Length > limit) throw new InvalidDataException("安装包中的资源过大。");
+        var bytes = new byte[(int)entry.Length];
+        using var stream = new MemoryStream(bytes, true);
+        Copy(entry, stream, limit);
+        return bytes;
+    }
+
+    private static FileStream Open(string path)
+        => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+
+    public static PackageInfo Read(string path) => ReadFile(path, true);
+
+    private static PackageInfo ReadFile(string path, bool display)
+    {
+        path = Path.GetFullPath(path);
+        using var input = Open(path);
+        using var zip = new ZipArchive(input, ZipArchiveMode.Read);
+        if (zip.GetEntry("AndroidManifest.xml") != null) return ReadApk(zip, path, display);
+
+        // Explorer can supply an IStream whose backing file has no original extension.
+        var entries = Entries(zip);
+        var meta = ReadXapkManifest(zip);
+        var apk = BaseEntry(entries, meta);
+        var result = ReadNested(apk, path, display);
+        if (result.SplitName != null || (!string.IsNullOrEmpty(meta?.Package) && result.PackageName != meta.Package))
+            throw new InvalidDataException("未找到匹配的主 APK，请检查安装包。");
+        result.Container = true;
+        if (display)
+        {
+            if (string.IsNullOrEmpty(result.Label)) result.Label = meta?.Name;
+            if (result.Icon == null && zip.GetEntry("icon.png") != null)
+                result.Icon = TryRender(zip, new ResourceTable(null), new AndroidValue(3, 0, "icon.png"), default);
+        }
+        return result;
+    }
+
+    private static ZipArchiveEntry BaseEntry(List<ZipArchiveEntry> entries, Xapk meta)
+    {
+        string declared = meta?.Splits?.FirstOrDefault(s => s?.Id == "base")?.File;
+        return entries.Where(IsApk)
+            .OrderBy(e => e.FullName == declared ? -1 : Priority(e.Name, meta?.Package))
+            .FirstOrDefault() ?? throw new InvalidDataException("压缩包中未找到 APK。");
+    }
+
+    private static PackageInfo ReadNested(ZipArchiveEntry apk, string path, bool display)
+    {
+        using var nested = Nested(apk);
+        using var inner = new ZipArchive(nested, ZipArchiveMode.Read);
+        return ReadApk(inner, path, display);
+    }
+
+    private static Stream Nested(ZipArchiveEntry entry)
+    {
+        if (entry.Length > MaxFile) throw new InvalidDataException("主 APK 过大。");
+        Stream output = entry.Length <= 24 * MiB
+            ? new MemoryStream((int)entry.Length)
+            : new FileStream(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()), FileMode.CreateNew,
+                             FileAccess.ReadWrite, FileShare.None, 81920, FileOptions.DeleteOnClose);
+        try { Copy(entry, output, MaxFile); output.Position = 0; return output; }
+        catch { output.Dispose(); throw; }
+    }
+
+    private static int Priority(string name, string package)
+    {
+        name = name.ToLowerInvariant();
+        if (name == "base-master.apk" || name == "base.apk" || name == package?.ToLowerInvariant() + ".apk") return 0;
+        if (name == "universal.apk" || name.StartsWith("base-master_", StringComparison.Ordinal)) return 1;
+        if (name.StartsWith("config.") || name.StartsWith("split_") || name.StartsWith("base-")) return 3;
+        return 2;
+    }
+
+    private static int Number(AndroidValue value)
+    {
+        return int.TryParse(value.AsString(), NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 0;
+    }
+
+    private static PackageInfo ReadApk(ZipArchive zip, string path, bool display)
+    {
+        var manifest = zip.GetEntry("AndroidManifest.xml");
+        if (manifest == null || zip.Entries.Count(e => e.FullName == "AndroidManifest.xml") != 1)
+            throw new InvalidDataException("APK 缺少唯一的 AndroidManifest.xml。");
+        var root = AndroidXml.Read(Bytes(manifest, 8 * MiB), true);
+        string package = root["package"].Text;
+        if (root.Name != "manifest" || package == null || package.Length > 223 || !PackageId.IsMatch(package))
+            throw new InvalidDataException("APK 清单中的包名缺失或无效。");
+        var sdk = root.Children.FirstOrDefault(e => e.Name == "uses-sdk");
+        string split = root["split"].Text;
+        var info = new PackageInfo {
+            FilePath = path, PackageName = package, SplitName = string.IsNullOrEmpty(split) ? null : split,
+            VersionCode = ((long)Number(root["versionCodeMajor"]) << 32) | (uint)Number(root["versionCode"]),
+            VersionName = root["versionName"].AsString(),
+            MinSdk = sdk == null ? 0 : Number(sdk["minSdkVersion"]),
+            TargetSdk = sdk == null ? 0 : Number(sdk["targetSdkVersion"])
+        };
+        if (!display) return info;
+        var app = root.Children.FirstOrDefault(e => e.Name == "application");
+        var table = new ResourceTable(null);
+        try
+        {
+            table = new ResourceTable(Bytes(zip.GetEntry("resources.arsc"), 64 * MiB));
+            info.VersionName = table.String(root["versionName"]);
+            if (app != null) info.Label = table.String(app["label"]);
+        }
+        catch (InvalidDataException) { /* Package identity comes from the manifest. Resource metadata is optional. */ }
+        if (app != null) info.Icon = TryRender(zip, table, app["icon"], app["roundIcon"]);
+        return info;
+    }
+
+    private static byte[] TryRender(ZipArchive zip, ResourceTable table, AndroidValue icon, AndroidValue round)
+    {
+        try { return new IconRenderer(zip, table).Render(icon, round); }
+        catch (Exception e) when (e is InvalidDataException || e is IOException || e is ArgumentException ||
+            e is DllNotFoundException || e is TypeInitializationException || e is NotSupportedException)
+        {
+            return null; // An unsupported icon must not make an otherwise valid APK uninstallable.
+        }
+    }
+
+    public static IEnumerable<string[]> Group(string[] paths)
+    {
+        if (paths == null) throw new ArgumentNullException(nameof(paths));
+        // A single item is always its own task, including a container. Avoid
+        // decompressing the complete base APK twice during a normal double-click.
+        if (paths.Length == 1) return new[] { new[] { paths[0] } };
+        var groups = new List<(int Index, string[] Files)>();
+        var inputs = paths.Select((p, i) => (Index: i, File: p, Info: ReadFile(p, false))).ToArray();
+        foreach (var item in inputs.Where(it => it.Info.Container))
+            groups.Add((item.Index, new[] { item.File }));
+        foreach (var set in inputs.Where(it => !it.Info.Container)
+                     .GroupBy(it => (it.Info.PackageName, it.Info.VersionCode)))
+        {
+            if (set.All(it => it.Info.SplitName == null))
+            {
+                foreach (var item in set) groups.Add((item.Index, new[] { item.File }));
+                continue;
+            }
+            Validate(set.Select(it => it.Info));
+            groups.Add((set.First().Index, set.OrderBy(it => it.Info.SplitName != null).Select(it => it.File).ToArray()));
+        }
+        return groups.OrderBy(g => g.Index).Select(g => g.Files);
+    }
+
+    private static void Validate(IEnumerable<PackageInfo> files)
+    {
+        var list = files.ToArray();
+        if (list.Count(x => x.SplitName == null) != 1 ||
+            list.Any(x => x.PackageName != list[0].PackageName || x.VersionCode != list[0].VersionCode) ||
+            list.Select(x => x.SplitName).Distinct(StringComparer.Ordinal).Count() != list.Length)
+            throw new InvalidDataException("分包组合不明确。请选择一个主 APK 和同包名、同版本、不重复的分包。");
+    }
+
+    private static List<ZipArchiveEntry> Entries(ZipArchive zip)
+    {
+        var files = new List<ZipArchiveEntry>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (zip.Entries.Count > 8192) throw new InvalidDataException("压缩包中的条目过多。");
+        foreach (var entry in zip.Entries)
+        {
+            string name = entry.FullName;
+            if (name.StartsWith("__MACOSX/", StringComparison.OrdinalIgnoreCase) || name.EndsWith("/", StringComparison.Ordinal)) continue;
+            if (name.Length > 1024 || name.IndexOfAny(new[] { '\\', ':', '\0' }) >= 0 ||
+                name.Split('/').Any(x => x.Length == 0 || x == "." || x == "..") || !seen.Add(name))
+                throw new InvalidDataException("压缩包包含不安全或重复的路径。");
+            files.Add(entry);
+        }
+        return files;
+    }
+
+    private static bool IsApk(ZipArchiveEntry entry) => entry.FullName.EndsWith(".apk", StringComparison.OrdinalIgnoreCase);
+    private static bool IsObb(ZipArchiveEntry entry) => entry.FullName.EndsWith(".obb", StringComparison.OrdinalIgnoreCase);
+
+    [DataContract]
+    private sealed class Xapk
+    {
+        [DataMember(Name = "package_name")] public string Package { get; set; }
+        [DataMember(Name = "name")] public string Name { get; set; }
+        [DataMember(Name = "expansions")] public XapkItem[] Expansions { get; set; }
+        [DataMember(Name = "split_apks")] public XapkItem[] Splits { get; set; }
+    }
+    [DataContract]
+    private sealed class XapkItem
+    {
+        [DataMember(Name = "file")] public string File { get; set; }
+        [DataMember(Name = "id")] public string Id { get; set; }
+    }
+
+    private static Xapk ReadXapkManifest(ZipArchive zip)
+    {
+        var manifest = zip.GetEntry("manifest.json");
+        if (manifest == null) return null;
+        try
+        {
+            using var input = new MemoryStream(Bytes(manifest, MiB), false);
+            return (Xapk)new DataContractJsonSerializer(typeof(Xapk)).ReadObject(input);
+        }
+        catch (SerializationException ex) { throw new InvalidDataException("无法读取 XAPK 的 manifest.json。", ex); }
+    }
+
+    /// <summary>Prepare device-specific files under a caller-owned task directory. Inputs are snapshots.</summary>
+    public static PreparedPackage Prepare(string[] paths, string directory, DeviceSpec spec)
+    {
+        if (paths == null || paths.Length == 0) throw new InvalidDataException("没有可安装的文件。");
+        spec ??= new DeviceSpec();
+        using var input = Open(paths[0]);
+        using var zip = new ZipArchive(input, ZipArchiveMode.Read);
+        if (zip.GetEntry("AndroidManifest.xml") != null)
+        {
+            var standalone = paths.Select(p => ReadFile(p, false)).ToList();
+            if (standalone.Any(a => a.Container)) throw new InvalidDataException("不能将压缩包当作单独的 APK 分包。");
+            return Select(standalone, spec, false);
+        }
+        if (paths.Length != 1) throw new InvalidDataException("每次只能解压一个安装包。");
+        string staging = Path.Combine(Path.GetFullPath(directory), "split-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(staging);
+        try
+        {
+            var entries = Entries(zip);
+            var checksums = ZipIntegrity.Checksums(input, zip);
+            var meta = ReadXapkManifest(zip);
+            var toc = zip.GetEntry("toc.pb");
+            var selected = toc == null ? null : BundleTargeting.Choose(Bytes(toc, 16 * MiB), spec);
+            var files = entries.Where(e => IsApk(e) && (selected == null || selected.Contains(e.FullName))).ToArray();
+            if (files.Length == 0 || files.Length > 1024 || (selected != null && selected.Count != files.Length))
+                throw new InvalidDataException("缺少设备需要的 APK，或分包数量异常。");
+            foreach (var split in meta?.Splits ?? Array.Empty<XapkItem>())
+                if (split?.File == null || !files.Any(f => f.FullName == split.File))
+                    throw new InvalidDataException("XAPK 清单中声明的分包不完整。");
+            long remaining = 8L * 1024 * MiB;
+            string Extract(ZipArchiveEntry entry, string localName)
+            {
+                if (entry.Length == 0 || (remaining -= entry.Length) < 0)
+                    throw new InvalidDataException("安装包包含空文件或解压后过大。");
+                string path = Path.Combine(staging, localName);
+                using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+                Copy(entry, output, MaxFile, checksums[entry]);
+                return path;
+            }
+            var apks = new List<PackageInfo>();
+            foreach (var entry in files)
+            {
+                string path = Extract(entry, apks.Count.ToString(CultureInfo.InvariantCulture) + ".apk");
+                using var apk = Open(path);
+                using var inner = new ZipArchive(apk, ZipArchiveMode.Read);
+                apks.Add(ReadApk(inner, path, false));
+            }
+
+            var result = Select(apks, spec, toc != null);
+            string package = apks[0].PackageName;
+            // Never let the package used by the preview, version check or
+            // uninstall prompt differ from the one sent to this device.
+            var previewEntry = BaseEntry(entries, meta);
+            int previewIndex = Array.IndexOf(files, previewEntry);
+            var preview = previewIndex < 0 ? ReadNested(previewEntry, paths[0], false) : apks[previewIndex];
+            if (preview.SplitName != null || preview.PackageName != package || preview.VersionCode != apks[0].VersionCode)
+                throw new InvalidDataException("预览与设备安装包的包名或版本不一致，已停止安装。");
+            if (!string.IsNullOrEmpty(meta?.Package) && meta.Package != package)
+                throw new InvalidDataException("XAPK 与主 APK 的包名不一致。");
+            var kinds = new HashSet<string>();
+            foreach (var entry in entries.Where(IsObb))
+            {
+                // The expansion version belongs to its first APK and can differ from today's version.
+                var match = Regex.Match(entry.Name, @"\A(main|patch)\.[0-9]{1,10}\." + Regex.Escape(package) + @"\.obb\z");
+                if (!match.Success || !kinds.Add(match.Groups[1].Value))
+                    throw new InvalidDataException("OBB 文件名、包名或数量异常。");
+                result.Obbs.Add(entry.Name, Extract(entry, entry.Name));
+            }
+            foreach (var expansion in meta?.Expansions ?? Array.Empty<XapkItem>())
+                if (expansion?.File == null || !result.Obbs.ContainsKey(expansion.File.Split('/').Last()))
+                    throw new InvalidDataException("XAPK 清单中声明的 OBB 文件不完整。");
+            return result;
+        }
+        catch
+        {
+            try { Directory.Delete(staging, true); } catch (IOException) { }
+            throw;
+        }
+    }
+
+    private static PreparedPackage Select(List<PackageInfo> apks, DeviceSpec spec, bool hasTable)
+    {
+        Validate(apks);
+        if (spec.Sdk > 0 && apks.Any(x => x.MinSdk > spec.Sdk))
+            throw new InvalidDataException("设备 Android 版本低于安装包要求。");
+        var matches = hasTable ? apks : BundleTargeting.SelectLoose(apks, spec);
+        var files = matches.OrderBy(x => x.SplitName != null).Select(x => x.FilePath).ToArray();
+        if (files.Sum(f => (long)f.Length + 3) > 32000)
+            throw new InvalidDataException("所选分包路径总长超出 Windows 命令行限制，请减少分包数量。");
+        return new PreparedPackage { Apks = files };
+    }
+}

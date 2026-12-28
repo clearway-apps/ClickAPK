@@ -1,0 +1,41 @@
+name: Bug report / 问题反馈
+description: Report a problem with previewing, installing or running ClickAPK. / 反馈预览、安装或运行问题。
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please redact serial numbers, IP addresses, pairing codes and personal paths. Do not attach private APKs or keys.
+        请隐去设备序列号、IP 地址、配对码和个人路径。请勿上传私有安装包或密钥。
+  - type: input
+    id: version
+    attributes:
+      label: ClickAPK version or commit / 版本号或提交
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and processor / 操作系统与处理器
+      placeholder: macOS 15.5, Apple M2
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      description: Include the file type and how you opened it. / 请说明文件类型和打开方式。
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual result / 预期结果与实际表现
+      description: Include relevant error messages after redaction. / 如有报错，请附上脱敏后的信息。
+    validations:
+      required: true
+  - type: input
+    id: connection
+    attributes:
+      label: Android device and ADB / Android 设备与 ADB
+      description: For installs, include the Android version, connection and ADB source. / 安装问题请提供 Android 版本、连接方式与 ADB 来源。
+      placeholder: Android 15, USB, bundled ADB

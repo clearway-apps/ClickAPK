@@ -1,0 +1,21 @@
+name: Feature request / 功能建议
+description: Describe a task you would like ClickAPK to support. / 介绍希望 ClickAPK 支持的使用场景。
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What are you trying to do? / 你想完成什么操作？
+      description: Include your platform and what gets in the way today. / 请说明使用平台和当前遇到的困难。
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: How should it work? / 你希望如何操作？
+      description: A short example helps. / 可以用一个具体例子说明。
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you have tried / 尝试过的其他办法

@@ -1,0 +1,6 @@
+# Official Android SDK Platform-Tools archive for macOS, both CPU architectures.
+# Update the version, archive, binary and notice hashes together.
+ADB_VERSION=37.0.3
+ADB_ARCHIVE_SHA256=df21339b9371fef9b19264404338dc686f59a88a1dce634b963da344909001d6
+ADB_BINARY_SHA256=a1c4253c2f7336dd3e600689aef1c451ca0c74a614ea8495a79058fcd7299de3
+ADB_NOTICE_SHA256=4bb69d666c27e0d020613e9add9dbe3881aa826b6c4e3641821835616bf76ffb

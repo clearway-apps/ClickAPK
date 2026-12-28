@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>ClickAPK.Packages</AssemblyName>
+    <RootNamespace>ClickAPK.Packages</RootNamespace>
+    <Nullable>disable</Nullable>
+    <SkiaVersion>3.119.4</SkiaVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp" Version="$(SkiaVersion)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.Xml.Linq" />
+    <Reference Include="System.Runtime.Serialization" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+    <!-- NuGet's default net48 targets copy macOS, x86 and arm64 binaries too. -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="$(SkiaVersion)" GeneratePathProperty="true" ExcludeAssets="build;buildTransitive" />
+    <PackageReference Include="SkiaSharp.NativeAssets.macOS" Version="$(SkiaVersion)" ExcludeAssets="all" />
+    <None Include="$(PkgSkiaSharp_NativeAssets_Win32)/runtimes/win-x64/native/libSkiaSharp.dll" Link="x64/libSkiaSharp.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(PkgSkiaSharp_NativeAssets_Win32)/LICENSE.txt" Link="licenses/SkiaSharp.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="$(PkgSkiaSharp_NativeAssets_Win32)/THIRD-PARTY-NOTICES.txt" Link="licenses/SkiaSharp-third-party.txt" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

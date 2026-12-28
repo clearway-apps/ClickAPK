@@ -1,0 +1,21 @@
+ClickAPK Windows x64 测试包
+
+建议在独立测试账户执行。请先核对 SHA256SUMS.txt。这里的三个样例是项目自己生成的测试应用。没有脚本会自动把应用装到手机。
+
+一、检查便携版
+解压测试包，在 ClickAPK-Tests 目录打开 64 位 Windows PowerShell，将路径替换为实际 ZIP 的位置。
+.\packaging\test-portable.ps1 -PortableZip C:\Test\ClickAPK-Portable-x64.zip
+
+脚本将临时解压，读取 XAPK 元数据，检测备用 ADB，启动并关闭空闲的便携版，检查单实例转交和默认程序设置。启动主窗口会查询已连接的设备。执行前请退出其他 ClickAPK 实例。
+
+二、安装版测试
+下面的命令会实际安装、再次安装、读取测试图标与预览，再卸载。只在没有现存 ClickAPK 安装和数据的测试账户使用。
+.\packaging\test-installer.ps1 -Installer C:\Test\ClickAPK-Setup-x64.exe -SmokeExe .\ShellSmoke.exe -InstallAndRemove
+
+三、Android 真机验收
+样例位于 tests\Packages\Fixtures。使用专用测试手机，确认 USB 调试授权。
+1. fixture.apk 可用于检查图标和包名 dev.clickapk.fixture，版本 4.2.0（42）。预览时不应安装。启动后是空白测试 Activity。
+2. fixture.apks 可检查多 CPU 架构的分包选择，与上一个样例使用同一个包名。请在干净环境测试。
+3. fixture.xapk 的包名为 dev.clickapk.obbfixture。成功安装后，在断网的手机上启动。出现绿色 OBB PASS，表示主资源 main.37 与补丁 patch.42 均通过校验。该样例需要 Android 8.0 或更高版本。
+4. 同时连接真机和模拟器，固定真机。断开真机时不得改装到模拟器，手机重新连接后必须确认。点 × 时若有未完成任务，窗口应最小化到任务栏。
+5. 在 Windows 10 22H2 和 Windows 11 x64 上分别记下系统版本、ADB 路径、运行结果与失败信息。请先移除设备序列号和个人信息再分享日志。

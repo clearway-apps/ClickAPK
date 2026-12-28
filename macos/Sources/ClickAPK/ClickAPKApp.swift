@@ -1,0 +1,118 @@
+import SwiftUI
+import AppKit
+import ClickAPKCore
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    static weak var mainWindow: NSWindow?
+    private var pendingURLs: [URL] = []
+    private var isFinishedLaunching = false
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        isFinishedLaunching = true
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+
+        let cliArgs = CommandLine.arguments.dropFirst()
+            .filter { !$0.hasPrefix("-") }
+            .map { URL(fileURLWithPath: $0) }
+            .filter { APKParser.isSupportedFile($0) }
+        pendingURLs.append(contentsOf: cliArgs)
+
+        if !pendingURLs.isEmpty {
+            let urls = pendingURLs
+            pendingURLs.removeAll()
+            Task { @MainActor in
+                InstallerViewModel.shared.openPackages(urls: urls)
+            }
+        }
+
+        // Once per process, independent of window reopens and incoming files.
+        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
+            Task(priority: .utility) { @MainActor in
+                if let update = await AppUpdate.check(currentVersion: version) {
+                    InstallerViewModel.shared.availableUpdate = update
+                }
+            }
+        }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let supported = urls.filter { APKParser.isSupportedFile($0) }
+        guard !supported.isEmpty else { return }
+
+        if isFinishedLaunching {
+            bringMainWindowToFront()
+            Task { @MainActor in
+                InstallerViewModel.shared.openPackages(urls: supported)
+            }
+        } else {
+            pendingURLs.append(contentsOf: supported)
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            bringMainWindowToFront()
+        }
+        return true
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        ADBService.cancelAllInstalls()
+    }
+
+    private func bringMainWindowToFront() {
+        NSApp.activate(ignoringOtherApps: true)
+        if let window = Self.mainWindow ?? NSApp.windows.first(where: { $0.canBecomeMain }) {
+            window.makeKeyAndOrderFront(nil)
+            window.orderFrontRegardless()
+        }
+    }
+}
+
+private struct MainWindowAccessor: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            if let window = view.window {
+                window.isReleasedWhenClosed = false
+                AppDelegate.mainWindow = window
+            }
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async {
+            if let window = nsView.window {
+                window.isReleasedWhenClosed = false
+                AppDelegate.mainWindow = window
+            }
+        }
+    }
+}
+
+@main
+struct ClickAPKApp: App {
+    static let displayName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+        ?? ProcessInfo.processInfo.processName
+
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    @StateObject private var viewModel = InstallerViewModel.shared
+
+    var body: some Scene {
+        Window(Self.displayName, id: "main") {
+            ContentView(viewModel: viewModel)
+                .background(MainWindowAccessor())
+        }
+        .windowResizability(.contentMinSize)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("打开安装包...") {
+                    viewModel.pickAPKFromDialog()
+                }
+                .keyboardShortcut("o", modifiers: .command)
+            }
+        }
+    }
+}

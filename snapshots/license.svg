@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="119" height="22" role="img" aria-label="License GPL-3.0">
+  <title>License GPL-3.0</title>
+  <clipPath id="edge"><rect width="119" height="22" rx="5"/></clipPath>
+  <g clip-path="url(#edge)">
+    <rect width="58" height="22" fill="#334155"/>
+    <rect x="58" width="61" height="22" fill="#175a98"/>
+  </g>
+  <g fill="#fff" font-family="Verdana,Arial,sans-serif" font-size="12" text-anchor="middle">
+    <text x="29" y="15">License</text>
+    <text x="88.5" y="15">GPL-3.0</text>
+  </g>
+</svg>

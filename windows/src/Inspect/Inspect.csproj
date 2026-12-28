@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net48;net8.0</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <PlatformTarget Condition="'$(TargetFramework)'=='net48'">x64</PlatformTarget>
+    <AssemblyName>ClickAPK.Inspect</AssemblyName>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Packages/Packages.csproj" /></ItemGroup>
+</Project>

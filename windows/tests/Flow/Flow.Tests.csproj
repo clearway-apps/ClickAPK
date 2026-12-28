@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>ClickAPK.Flow.Tests</AssemblyName>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Core/Core.csproj" />
+    <Compile Include="../Adb/AdbSimulator.cs" Link="AdbSimulator.cs" />
+    <None Include="../Packages/Fixtures/fixture.apk" Link="fixture.apk" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../Packages/Fixtures/fixture.apks" Link="fixture.apks" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

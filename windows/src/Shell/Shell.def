@@ -1,0 +1,4 @@
+LIBRARY "ClickAPK.Shell"
+EXPORTS
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE

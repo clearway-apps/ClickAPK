@@ -1,0 +1,89 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Pipes;
+using System.Linq;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+
+namespace ClickAPK.Desktop;
+
+static class Program
+{
+    public static string Folder => AppDomain.CurrentDomain.BaseDirectory;
+    public static bool Installed => File.Exists(Path.Combine(Folder,"ClickAPK.installed"));
+    private static readonly string Mode = Installed ? "Desktop" : "Portable";
+    private static readonly SecurityIdentifier User = WindowsIdentity.GetCurrent().User;
+    private static readonly string Channel = $"ClickAPK.{Mode}.v1.{Process.GetCurrentProcess().SessionId}.{User.Value}";
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        try
+        {
+            string[] files = args.Select(Path.GetFullPath).ToArray();
+            using var instance = new Mutex(true,@"Local\ClickAPK."+Mode+".v1",out bool first);
+            if (!first)
+            {
+                using var pipe = new NamedPipeClientStream(".", Channel, PipeDirection.Out,
+                    PipeOptions.None,TokenImpersonationLevel.Identification);
+                pipe.Connect(5000);
+                using var writer = new BinaryWriter(pipe,Encoding.UTF8);
+                var data = Encoding.UTF8.GetBytes(string.Join("\0",files));
+                writer.Write(data.Length);
+                writer.Write(data);
+                return 0;
+            }
+            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+            var window = new MainWindow(files);
+            // The first launch enqueues its own arguments before consuming IPC.
+            void StartListener(object sender, RoutedEventArgs e)
+            {
+                window.Loaded -= StartListener;
+                _ = Task.Run(() => Listen(window));
+            }
+            window.Loaded += StartListener;
+            return app.Run(window);
+        }
+        catch (Exception e)
+        {
+            MessageBox.Show("无法启动或转交文件，请重新打开 ClickAPK。\n" + e.Message,
+                "ClickAPK",MessageBoxButton.OK,MessageBoxImage.Error);
+            return 1;
+        }
+    }
+
+    static async Task Listen(MainWindow window)
+    {
+        var security = new PipeSecurity();
+        security.SetAccessRuleProtection(true,false);
+        security.AddAccessRule(new PipeAccessRule(User,PipeAccessRights.FullControl,AccessControlType.Allow));
+        while (!window.Dispatcher.HasShutdownStarted)
+        {
+            try
+            {
+                using var pipe = new NamedPipeServerStream(Channel, PipeDirection.In, 1, PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous, 65536, 4096, security);
+                await pipe.WaitForConnectionAsync().ConfigureAwait(false);
+                using var timeout = new CancellationTokenSource(5000);
+                using var reg = timeout.Token.Register(pipe.Dispose);
+                using var reader = new BinaryReader(pipe,Encoding.UTF8);
+                var size = reader.ReadInt32();
+                if (size < 0 || size > 512*1024) continue;
+                var payload = reader.ReadBytes(size);
+                if (payload.Length != size) continue;
+                string[] files = Encoding.UTF8.GetString(payload).Split(new[]{'\0'},StringSplitOptions.RemoveEmptyEntries);
+                if (!files.All(Path.IsPathRooted)) continue;
+                _ = window.Dispatcher.BeginInvoke(new Action(() => window.Receive(files)));
+            }
+            catch (Exception e) when (e is IOException || e is ObjectDisposedException || e is UnauthorizedAccessException)
+            {
+                await Task.Delay(100).ConfigureAwait(false);
+            }
+        }
+    }
+}

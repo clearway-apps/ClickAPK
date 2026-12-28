@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="91" height="22" role="img" aria-label="macOS 13+">
+  <title>macOS 13+</title>
+  <clipPath id="edge"><rect width="91" height="22" rx="5"/></clipPath>
+  <g clip-path="url(#edge)">
+    <rect width="54" height="22" fill="#334155"/>
+    <rect x="54" width="37" height="22" fill="#12664d"/>
+  </g>
+  <g fill="#fff" font-family="Verdana,Arial,sans-serif" font-size="12" text-anchor="middle">
+    <text x="27" y="15">macOS</text>
+    <text x="72.5" y="15">13+</text>
+  </g>
+</svg>

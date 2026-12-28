@@ -1,0 +1,75 @@
+# ClickAPK 的 Windows 安装包与资源管理器扩展
+
+完整构建入口是 [build/package.py](../build/package.py)。在 `windows/` 目录运行以下命令，脚本会运行测试、组装便携目录，再从同一份文件生成 ZIP 和 EXE。所有成品写入仓库根目录的 `dist/windows/`。
+
+```powershell
+python build/package.py
+```
+
+## 构建环境
+
+Windows 构建机使用 x64 Developer PowerShell、VS 2022 的 MSBuild、MSVC C++ 桌面工作负载、Windows 10 或 11 SDK、项目要求的 .NET SDK、Python 3.9 以上及 NSIS 3。推荐使用 NSIS 3.13。可以用 `-MSBuild` 和 `-MakeNSIS` 指定可执行文件。
+
+如果已有干净的应用目录，以下命令可单独构建安装包。目录内应包含主程序、`ClickAPK.Inspect.exe`、`ClickAPK.ico`、ADB、原生和托管依赖、声明文件。请将输出放在该目录以外。
+
+```powershell
+.\packaging\build-installer.ps1 -Stage .\stage\ClickAPK -Output ..\dist\windows\ClickAPK-Setup-x64.exe -Version 1.0.0
+```
+
+在 macOS 或 Linux 上，指定 llvm-mingw 的 x64 工具链和 NSIS 路径即可交叉构建。NSIS 的 `share/nsis` 必须包含 Unicode 安装程序资源及 System 插件。
+
+```bash
+export CXX=/path/to/llvm-mingw/bin/x86_64-w64-mingw32-clang++
+export MAKENSIS=/path/to/nsis/bin/makensis
+export NSISDIR=/path/to/nsis/share/nsis
+bash packaging/build-installer.sh stage/ClickAPK ../dist/windows/ClickAPK-Setup-x64.exe 1.0.0
+```
+
+只编译原生 DLL 可使用 `bash src/Shell/build-cross.sh src/Shell/bin/Release`。原生 Windows 构建使用 `msbuild src/Shell/ClickAPK.Shell.vcxproj /p:Configuration=Release /p:Platform=x64`。NSIS 的启动程序为 x86 Unicode，安装前检查系统为原生 Windows x64。主程序、只读检查程序和 COM 扩展都是 x64。
+
+## 安装与移除
+
+从旧版 ClickAndroid 迁移时，请先退出并卸载旧版。两版使用相同的三个 COM 标识，同时安装可能导致旧版卸载时清除新版扩展注册。检测到旧版卸载记录时，安装器会在写入文件前退出并返回 6。旧版卸载程序保留设置和安装历史。ClickAPK 会在首次运行时读取同一模式的旧配置，之后只写入新目录。
+
+- 安装范围为当前用户。每次安装都在 `%LOCALAPPDATA%\Programs\ClickAPK` 下新建一个带时间标识的程序目录，避免覆盖资源管理器正在使用的 DLL。安装器在该目录写入 `ClickAPK.installed` 并创建开始菜单快捷方式。更新前需要从托盘退出安装版。
+- 在 Windows「默认应用」中选择是否让 ClickAPK 打开 `.apk`、`.apks` 和 `.xapk`。安装器只注册候选打开方式，保留现有默认应用和其他程序的预览处理程序。动态文件图标跟随 ClickAPK 的文件关联，缩略图和预览还受资源管理器视图、缓存和系统策略影响。
+- 卸载从 Windows「已安装的应用」启动。程序会清除自己注册的组件并通知资源管理器刷新。若资源管理器仍持有旧 DLL，受占用的版本目录会保留，后续安装可再次清理。可在退出登录后检查残留。安装器不会强行结束 Explorer。
+- ZIP 中不含安装标记和 `ClickAPK.Shell.dll`，不会注册文件类型或加载资源管理器扩展。
+
+## 预览和图标
+
+原生 DLL 实现 `IExtractIconW`、`IThumbnailProvider` 和 `IPreviewHandler`。保留 Windows 默认的缩略图隔离及低完整性预览宿主。预览在后台读取，切换文件时窗口可立即释放。没有可用文件名的流会临时复制到 LocalLow，最多 512 MiB。受限宿主可能无法打开网络路径或受策略保护的文件。
+
+扩展只调用相邻的 `ClickAPK.Inspect.exe --shell "<完整文件路径>"`。工作进程通过标准输出返回 7 行 UTF-8 文本，依次是应用名、包名、版本名、版本代码、最低 SDK、目标 SDK 和 Base64 编码的 PNG。缺失字段保留空行。工作进程没有引用主程序或 ADB。使用独立环境块将临时目录指向 LocalLow，不更改用户或资源管理器的环境变量。
+
+每个宿主同时最多运行 4 个检查进程，单个进程上限 512 MiB，标准输出上限 4 MiB。图标、缩略图和预览的检查时限分别为 1.4、2.8 和 4 秒。超过限制、文件损坏或资源缺失时使用通用图标或显示无法预览。操作系统自身的同步文件访问耗时可能超出检查时限。
+
+## 验证
+
+完整打包后可在任意平台使用 7-Zip 验证两份成品的校验和、载荷一致性、NSIS 注册字符串、CLSID、原生 DLL 和离线检查程序。验证脚本默认读取仓库根目录的 `dist/windows/`，也可用 `--dir` 指定其他目录。该步骤不会启动安装器。
+
+```bash
+python packaging/verify-dist.py --sevenzip /path/to/7zz
+```
+
+在 x64 Windows 开发者终端运行下列冒烟测试。第一个命令直接加载含原生 DLL 的完整安装目录，无须注册。第二个命令只适合一次性干净用户环境，会实际安装、重复安装验证升级、核对关联并卸载。如果已有 ClickAPK 安装记录，脚本会停止。两个命令都可用 `-SmokeExe` 指定预编译的原生测试程序。
+
+```powershell
+.\packaging\test-shell.ps1 -Payload C:\test\ClickAPK
+.\packaging\test-installer.ps1 -Installer ..\dist\windows\ClickAPK-Setup-x64.exe -InstallAndRemove
+```
+
+没有 MSVC 的测试电脑可以在另一台机器预编译冒烟测试程序。将 `ShellSmoke.exe`、`packaging` 中的测试脚本和 `tests/Packages/Fixtures` 中的两个样本一起复制过去，保留相对目录结构。
+
+```bash
+mkdir -p tests/bin
+"$CXX" -std=c++17 -O2 -static -s -municode src/Shell/tests/Smoke.cpp \
+  -lshlwapi -lole32 -luuid -lshell32 -lgdi32 -luser32 -o tests/bin/ShellSmoke.exe
+```
+
+原生测试核对真实样本 `fixture.apk` 和 `fixture.apks` 的应用图标像素、透明度格式、异步预览绘制、尺寸调整和 COM 资源释放。另需在 Windows 10 22H2 与 11 x64 的普通用户桌面中验证以下操作。
+
+1. 保持一个已有的默认应用，安装后验证它仍是默认程序。再手动切换到 ClickAPK，查看文件列表小图标和大缩略图。
+2. 开启预览窗格，分别选中本地构建包、下载包及损坏文件。核对包名、版本和 SDK，确认仅选中文件不会启动安装或连接手机。
+3. 反复切换文件并拖动预览窗格宽度，核对低完整性宿主中的渲染。下载文件的预览若受 Windows 安全策略限制，应保留系统限制。
+4. 保持资源管理器打开，重新安装、卸载并检查默认应用、快捷方式和扩展注册。最后单独解压便携包，确认没有新增系统注册项。
