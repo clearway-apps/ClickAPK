@@ -22,8 +22,8 @@ SetCompressor /SOLID lzma
 !define PREVIEW_TYPE "{8895B1C6-B41F-4C1C-A562-0D564250836F}"
 !define PREVHOST "{6D2B5079-2F0B-48DD-AB7F-97CEC514D30B}"
 !define ROOTDIR "$LOCALAPPDATA\Programs\ClickAPK"
-!define MUI_ICON "${STAGE}/ClickAPK.ico"
-!define MUI_UNICON "${STAGE}/ClickAPK.ico"
+!define MUI_ICON "${STAGE}\ClickAPK.ico"
+!define MUI_UNICON "${STAGE}\ClickAPK.ico"
 Name "ClickAPK"
 OutFile "${OUTPUT}"
 InstallDir "${ROOTDIR}"
@@ -321,7 +321,7 @@ Section "ClickAPK"
     IfFileExists "$AppDir\*.*" fail
     SetOutPath "$AppDir"
     IfErrors fail
-    File /r "${STAGE}/*"
+    File /r "${STAGE}\*"
     File /oname=ClickAPK.Shell.dll "${SHELL_DLL}"
     IfFileExists "$AppDir\ClickAPK.exe" 0 fail
     IfFileExists "$AppDir\ClickAPK.Inspect.exe" 0 fail
