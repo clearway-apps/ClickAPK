@@ -24,14 +24,16 @@
 
 ## 下载
 
-ClickAPK 支持 **macOS 13 及以上版本**。目前请先[从源码构建](#从源码构建)。首个正式版发布后，可在 [GitHub Releases](https://github.com/clearway-apps/ClickAPK/releases) 下载适用于 Apple 芯片或 Intel 处理器的 DMG。
+ClickAPK 支持 **macOS 13 及以上版本**。请在 [GitHub Releases](https://github.com/clearway-apps/ClickAPK/releases) 查找 **v1.2.0**。如果页面上还没有这个版本，可以先[从源码构建](#从源码构建)。
 
-| Mac 机型 | 发布后在 Assets 中选择 |
+在「苹果菜单 → 关于本机」查看芯片或处理器，再从该版本的 **Assets** 下载 `SHA256SUMS` 和适用于你的 Mac 的 DMG。
+
+| Mac 机型 | ClickAPK 1.2.0（Build 3） |
 | --- | --- |
-| Apple 芯片（M 系列） | `ClickAPK-<版本号>-macos-arm64.dmg` |
-| Intel 处理器 | `ClickAPK-<版本号>-macos-x86_64.dmg` |
+| Apple 芯片（M 系列） | `ClickAPK-1.2.0-macos-arm64.dmg` |
+| Intel 处理器 | `ClickAPK-1.2.0-macos-x86_64.dmg` |
 
-在「苹果菜单 → 关于本机」查看芯片或处理器。下载后，在终端输入 `shasum -a 256`，加一个空格，再把 DMG 拖入终端并按回车。将结果与同一版本 `SHA256SUMS` 中对应文件的校验值比对。若不一致，请丢弃下载的文件。
+**校验下载文件。** 在终端输入 `shasum -a 256`，加一个空格，再把 DMG 拖入终端并按回车。将结果与 `SHA256SUMS` 中对应文件的校验值比对。若不一致，请丢弃该 DMG。
 
 **首次打开**时，macOS 可能拦截应用。当前构建使用临时签名（ad hoc），未经 Apple 公证。请核实来源，阅读 [Apple 的安全指南](https://support.apple.com/zh-cn/102445) 后再决定是否打开，并保持系统安全保护开启。
 

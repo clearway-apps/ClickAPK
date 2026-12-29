@@ -24,14 +24,16 @@
 
 ## Download
 
-ClickAPK requires **macOS 13 or later**. For now, [build from source](#build-from-source). The first DMGs for Apple silicon and Intel will appear on [GitHub Releases](https://github.com/clearway-apps/ClickAPK/releases).
+ClickAPK requires **macOS 13 or later**. Open [GitHub Releases](https://github.com/clearway-apps/ClickAPK/releases) and look for **v1.2.0**. If it isn’t listed yet, you can [build from source](#build-from-source).
 
-| Your Mac | DMG to choose under Assets |
+Check **Apple menu → About This Mac** for your chip or processor. Under **Assets**, download `SHA256SUMS` and the DMG for your Mac.
+
+| Your Mac | ClickAPK 1.2.0 (Build 3) |
 | --- | --- |
-| Apple silicon (M series) | `ClickAPK-<version>-macos-arm64.dmg` |
-| Intel | `ClickAPK-<version>-macos-x86_64.dmg` |
+| Apple silicon (M series) | `ClickAPK-1.2.0-macos-arm64.dmg` |
+| Intel | `ClickAPK-1.2.0-macos-x86_64.dmg` |
 
-Check **Apple menu → About This Mac** for your chip or processor. For a published build, run `shasum -a 256` followed by the DMG path in Terminal and compare the result with its entry in `SHA256SUMS` from the same release. If they differ, discard the download.
+**Verify the download.** In Terminal, type `shasum -a 256` followed by a space, drag the DMG into the window and press Return. Compare the result with the entry for that file in `SHA256SUMS`. If they differ, discard the DMG.
 
 **First launch.** These builds use ad hoc signing and have no Apple notarization. macOS may block them. Verify the source and read [Apple’s app safety guidance](https://support.apple.com/en-us/102445) before deciding whether to open the app. Leave system protections enabled.
 

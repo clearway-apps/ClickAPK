@@ -1,19 +1,14 @@
 # Changelog
 
-## [Unreleased]
+## [1.2.0]
 
-The macOS and Windows apps now share the ClickAPK name. Both can read preferences and installation history from the previous desktop builds.
+### ClickAPK for macOS · Build 3
 
-Both apps follow the system language by default. Choose English or Simplified Chinese in Settings. Finder Quick Look and the installed Windows app’s File Explorer preview use the same choice.
+- Press **Space** in Finder to preview APK, APKS and XAPK files without connecting a device. Quick Look now reads localized app names and renders icons with nested insets and gradients, including LanView’s.
+- Follow the system language or choose English or Simplified Chinese in **Settings → Language**. Reopen Quick Look to see the same language in Finder.
+- Install over USB or Wi-Fi, compare installed versions and review conflicts before uninstalling. Batch installs keep your device selection after a disconnect and pause the queue during a retry.
+- Bring over settings and installation history from ClickAndroid. ClickAPK checks GitHub for stable updates at launch and lets you choose when to install them.
 
-### macOS
+**Package support.** For APKS and XAPK, choose a set of APKs compatible with your device. ClickAPK for Mac does not copy OBB expansion files.
 
-- Preview APK, APKS and XAPK metadata in Finder with Quick Look. Finder can also show the app icon as a thumbnail. The renderer now handles nested insets and gradients in icons such as LanView’s.
-- Open a package to install it on one ready Android device or choose several devices. Pair supported Android phones over Wi-Fi or connect by USB.
-- Keep batch installs on the selected devices after a disconnect. Refreshes preserve a cleared selection, and retrying a failed install pauses the next package.
-- Compare installed versions, review conflicts before uninstalling and retry installations from local history.
-- Check GitHub for a newer stable version at launch and offer to open its release page for a manual update.
-
-### Windows
-
-- The experimental x64 desktop app, Explorer extensions, tests and packaging scripts are available as source code. No Windows binaries are published.
+**Windows (source only).** The experimental Windows app and File Explorer preview also support English and Simplified Chinese.
