@@ -80,19 +80,19 @@ public:
             return S_OK;
         } catch (...) { return E_OUTOFMEMORY; }
     }
-    HRESULT STDMETHODCALLTYPE Extract(LPCWSTR, UINT, HICON* large, HICON* small, UINT sizes) noexcept override {
-        if (!large && !small) return E_POINTER;
-        if (large) *large = nullptr;
-        if (small) *small = nullptr;
+    HRESULT STDMETHODCALLTYPE Extract(LPCWSTR, UINT, HICON* largeIcon, HICON* smallIcon, UINT sizes) noexcept override {
+        if (!largeIcon && !smallIcon) return E_POINTER;
+        if (largeIcon) *largeIcon = nullptr;
+        if (smallIcon) *smallIcon = nullptr;
         try {
             Metadata meta;
             inspect(current(), nullptr, 1400, meta);
-            if (large) *large = icon(meta, LOWORD(sizes) ? LOWORD(sizes) : 32);
-            if (small) *small = icon(meta, HIWORD(sizes) ? HIWORD(sizes) : 16);
-            if ((!large || *large) && (!small || *small)) return S_OK;
+            if (largeIcon) *largeIcon = icon(meta, LOWORD(sizes) ? LOWORD(sizes) : 32);
+            if (smallIcon) *smallIcon = icon(meta, HIWORD(sizes) ? HIWORD(sizes) : 16);
+            if ((!largeIcon || *largeIcon) && (!smallIcon || *smallIcon)) return S_OK;
         } catch (...) {}
-        if (large && *large) { DestroyIcon(*large); *large = nullptr; }
-        if (small && *small) { DestroyIcon(*small); *small = nullptr; }
+        if (largeIcon && *largeIcon) { DestroyIcon(*largeIcon); *largeIcon = nullptr; }
+        if (smallIcon && *smallIcon) { DestroyIcon(*smallIcon); *smallIcon = nullptr; }
         return E_FAIL;
     }
 };

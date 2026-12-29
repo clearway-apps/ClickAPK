@@ -131,13 +131,13 @@ void testIcon(const wchar_t* apk) {
     check(icon->GetIconLocation(0, path, 1024, &index, &flags), "icon key");
     require((flags & (GIL_PERINSTANCE | GIL_NOTFILENAME)) == (GIL_PERINSTANCE | GIL_NOTFILENAME),
             "per-file icon");
-    HICON large = nullptr, small = nullptr;
-    check(icon->Extract(path, index, &large, &small, MAKELONG(64, 16)), "extract icon");
-    require(large && small, "both icon sizes");
+    HICON largeIcon = nullptr, smallIcon = nullptr;
+    check(icon->Extract(path, index, &largeIcon, &smallIcon, MAKELONG(64, 16)), "extract icon");
+    require(largeIcon && smallIcon, "both icon sizes");
     Canvas canvas(64, 64);
-    DrawIconEx(canvas.dc, 0, 0, large, 64, 64, 0, nullptr, DI_NORMAL);
-    DestroyIcon(large);
-    DestroyIcon(small);
+    DrawIconEx(canvas.dc, 0, 0, largeIcon, 64, 64, 0, nullptr, DI_NORMAL);
+    DestroyIcon(largeIcon);
+    DestroyIcon(smallIcon);
     require(hasFixtureColor(canvas.dc, 1, 64), "expected APK icon pixels");
     std::puts("PASS IExtractIconW real pixels and background scheduling");
 }
