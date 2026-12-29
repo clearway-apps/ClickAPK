@@ -10,7 +10,8 @@
   <a href="#download">Download</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="macos/README.md">macOS source</a> ·
-  <a href="windows/README.md">Windows source</a>
+  <a href="windows/README.md">Windows source</a> ·
+  <a href="https://t.me/clickapk_chat">Telegram chat</a>
 </p>
 
 <p align="center">
@@ -63,6 +64,12 @@ After a successful install, launch the app on the device with **Launch App** or 
 - **ADB.** Distribution builds include Android Debug Bridge. In **Settings → ADB**, check the active path, select a local executable or prefer the bundled copy. If a device is missing, check the cable and the authorization prompt on the phone.
 - **Conflicts.** Android can reject an update if signatures differ or the version is older. If ClickAPK offers to uninstall and retry, check the device, Android user and package name first. **Uninstalling can permanently erase that user’s app data.** Cancel if you need to keep it. Reinstallation can still fail.
 - **Updates to ClickAPK.** At launch, the Mac app checks GitHub for a newer stable release. **View on GitHub** opens the release page. You choose when to download and install the new DMG.
+
+## Community and feedback
+
+Ask questions in [ClickAPK Chat](https://t.me/clickapk_chat) in English or Chinese. Follow [Clearway Updates](https://t.me/clearway_apps) on Telegram for releases and beta invitations.
+
+For reproducible bugs or feature requests, [open a GitHub issue](https://github.com/clearway-apps/ClickAPK/issues/new/choose). Hide device serial numbers, pairing codes and personal file paths in screenshots. Keep private APKs out of public discussions.
 
 ## Build from source
 

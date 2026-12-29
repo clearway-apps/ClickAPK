@@ -10,7 +10,8 @@
   <a href="#下载">下载</a> ·
   <a href="#快速上手">快速上手</a> ·
   <a href="macos/README.md">macOS 源码</a> ·
-  <a href="windows/README.md">Windows 源码</a>
+  <a href="windows/README.md">Windows 源码</a> ·
+  <a href="https://t.me/clickapk_chat">Telegram 交流群</a>
 </p>
 
 <p align="center">
@@ -63,6 +64,12 @@ macOS 和 Windows 版默认跟随系统语言。中文系统显示简体中文�
 - **ADB**。发布包内置 Android 调试桥。在「设置 → ADB 工具配置」可查看实际路径、指定本机可执行文件，或优先使用内置副本。找不到设备时，检查数据线和手机上的授权提示。
 - **安装冲突**。签名不一致或版本降级时，Android 可能拒绝覆盖安装。若出现卸载重装提示，请先核对目标设备、Android 用户和包名。**卸载可能永久删除该用户的应用数据。** 需要保留数据时请选择取消。卸载后也可能重装失败。
 - **ClickAPK 自身更新**。Mac 应用启动时会向 GitHub 查询最新稳定版。发现新版后，点「前往 GitHub」查看发布页，自行下载并安装 DMG。
+
+## 交流与反馈
+
+使用中遇到问题，欢迎加入 [ClickAPK 用户交流群](https://t.me/clickapk_chat)，中文、英文都可以。想收到新版本公告和测试邀请，可以关注 [Clearway 官方频道](https://t.me/clearway_apps)。
+
+可复现的问题和功能建议请[提交 GitHub Issue](https://github.com/clearway-apps/ClickAPK/issues/new/choose)。发截图前请遮住设备序列号、配对码和个人文件路径，请勿上传未公开的安装包。
 
 ## 从源码构建
 

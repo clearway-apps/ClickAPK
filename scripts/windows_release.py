@@ -92,7 +92,7 @@ Get-FileHash -Algorithm SHA256 .\\ClickAPK-{version}-windows-x64-* | Format-List
 
 **Unsigned build.** Windows may show an unknown publisher or SmartScreen warning. Verify the source, keep security protections enabled and stop if the checksum differs.
 
-[使用说明 / Windows guide]({base}/tree/{tag(version)}/windows)"""
+[使用说明 / Windows guide]({base}/tree/{tag(version)}/windows) · [Telegram 交流群 / Chat]({ci.TELEGRAM_CHAT})"""
 
 
 def current(version, expected):

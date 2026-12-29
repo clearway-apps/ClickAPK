@@ -1,6 +1,6 @@
 # ClickAPK Windows 测试版
 
-[English overview](../README.md) · [简体中文概览](../README_zh_CN.md)
+[English overview](../README.md) · [简体中文概览](../README_zh_CN.md) · [Telegram 交流群](https://t.me/clickapk_chat)
 
 本目录提供独立的 Windows 源码，目标系统为 Windows 10 22H2 和 Windows 11 x64。桌面和 Android 真机验收步骤见[验收说明](tests/验收说明.txt)。
 

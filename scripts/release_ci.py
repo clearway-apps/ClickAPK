@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 REPO = "clearway-apps/ClickAPK"
+TELEGRAM_CHAT = "https://t.me/clickapk_chat"
 WORKFLOW = ".github/workflows/release.yml"
 DIR = Path("dist/candidate")
 RESOURCES = Path("macos/Resources")
@@ -304,7 +305,7 @@ Both disk images include ADB. Compare the file's SHA-256 with `{SUMS}`.
 These ad hoc builds are **not notarized** and macOS may block first launch.
 Read the [installation guide]({source_url}#download) and [Apple's guidance](https://support.apple.com/en-us/102445).
 
-[macOS source and build scripts]({source_url}/macos) · [简体中文]({chinese_url}) · [Windows]({source_url}/windows)"""
+[macOS source and build scripts]({source_url}/macos) · [简体中文]({chinese_url}) · [Windows]({source_url}/windows) · [Telegram chat]({TELEGRAM_CHAT})"""
 
 
 def publish(version, notes, release, hashes, *, directory=DIR):
