@@ -76,6 +76,17 @@ Local release tests use temporary files and mocked GitHub calls. Only the review
 
 ## Publish the reviewed candidate
 
+**First release (v1.2.0, build 3).** Only the Apple silicon DMG from
+[run 52449531614](https://github.com/clearway-apps/ClickAPK/actions/runs/52449531614)
+is distributed. Its build commit is `948f812d4ba06d6dcccc87838566c0f91b325637`.
+The tag points to the direct child that updates only the release script, tests
+and documentation. The publisher verifies that relationship, the original
+two-image manifest and the single-image release manifest. The annotated tag's
+`SHA256SUMS` field identifies the latter. The dual-image tagging instructions
+in the original rehearsal summary do not apply to this release.
+
+**Subsequent releases** follow the standard two-architecture process below.
+
 1. Before the final rehearsal, commit a strict `X.Y.Z` version and a positive integer build in all three [Info plists](../macos/Resources). Both must exceed the pre-GitHub distribution **1.1.0 (build 2)** and any later stable release. For 1.1.0 keep changes under `[Unreleased]` for rehearsal only. Add a nonempty `## [X.Y.Z]` or `## [X.Y.Z] - YYYY-MM-DD` section to the [changelog](../CHANGELOG.md) for the new version, above earlier versions. Its body becomes the public release notes.
 2. Merge the reviewed changes and **repeat the rehearsal on that commit**. Test the resulting candidate. If any input changes, rehearse and review the new commit again.
 3. Verify that your local `origin` points to `clearway-apps/ClickAPK`. Only when ready to publish, use the exact commands from the successful run summary. They bind the annotated tag to the reviewed commit, the `Rehearsal` run ID and the digest of `SHA256SUMS`. The tag push authorizes publication. Push it from a maintainer account. A push by another workflow using [GITHUB_TOKEN](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow) will normally not trigger the tag workflow.

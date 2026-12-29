@@ -5,8 +5,10 @@ import json
 import os
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPO = "clearway-apps/ClickAPK"
@@ -20,6 +22,14 @@ SUMS = "SHA256SUMS"
 # Builds distributed before GitHub Releases are absent from the GitHub API.
 PRE_GITHUB_VERSION = "1.1.0"
 PRE_GITHUB_BUILD = 2
+
+# The first public release uses just the Apple silicon image from this
+# verified two-image rehearsal. Later versions keep the two-image contract.
+ARM_ONLY = "1.2.0"
+ARM_SOURCE = "948f812d4ba06d6dcccc87838566c0f91b325637"
+ARM_RUN = "52449531614"
+ARM_CANDIDATE_SUMS = "7badf652e629241383829a25d9f3813ddbebb02f1e56b2e4bf65c656adf27ff8"
+ARM_RELEASE_SUMS = "ee092757ec992f8225041bbc0ac3df0bd9378a81255110fe674a8d36c3d48334"
 
 
 def require(ok, reason):
@@ -63,6 +73,12 @@ def images(version):
     return [f"ClickAPK-{version}-macos-{arch}.dmg" for arch in ("arm64", "x86_64")]
 
 
+def release_images(version):
+    if version == ARM_ONLY:
+        return [f"ClickAPK-{version}-macos-arm64.dmg"]
+    return images(version)
+
+
 def digest(path):
     sha = hashlib.sha256()
     with path.open("rb") as stream:
@@ -98,6 +114,11 @@ def summary(version, notes):
     run = os.environ["GITHUB_RUN_ID"]
     checksum = candidate(version)[SUMS]
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+        if version == ARM_ONLY:
+            print(f"## ClickAPK {version} · rehearsal only\n\n"
+                  f"[Candidate]({os.environ['CANDIDATE_URL']}) · {SUMS} digest `{checksum}`\n\n"
+                  f"The ARM64 release is pinned to rehearsal {ARM_RUN}. Do not tag a replacement.", file=out)
+            return
         if notes is None:
             print(f"""## ClickAPK {version} • rehearsal only
 
@@ -177,18 +198,34 @@ def rehearsal(run_id, sha):
     return name
 
 
+def build_commit(version, build, sha, run_id, expected):
+    if version != ARM_ONLY:
+        return sha
+    # Only the direct release-metadata commit may reuse the first build.
+    # No changes to app code, CI workflows, packaging or notices are allowed.
+    require(build == 3 and run_id == ARM_RUN and expected == ARM_RELEASE_SUMS,
+            "Expected the approved 1.2.0 arm64 release")
+    require(git("show", "-s", "--format=%P", sha) == ARM_SOURCE,
+            "Release must directly follow the rehearsed commit")
+    changed = set(git("diff", "--no-renames", "--name-only", ARM_SOURCE, sha, "--").splitlines())
+    require(changed <= {"README.md", "README_zh_CN.md", "docs/RELEASING.md",
+                        "scripts/release_ci.py", "scripts/ci_release_tests.py"},
+            "Changes outside release metadata require a fresh build")
+    return ARM_SOURCE
+
+
 def remote_files(release, version, expected, *, complete=True):
     assets = release["assets"]
     hashes = {}
     for asset in assets:
         name = asset["name"]
         value = asset.get("digest") or ""
-        require(name in [*images(version), SUMS] and name not in hashes and asset["state"] == "uploaded"
+        require(name in [*release_images(version), SUMS] and name not in hashes and asset["state"] == "uploaded"
                 and asset["size"] > 0 and re.fullmatch(f"sha256:{HEX}", value),
                 "Unexpected or incomplete asset in the release")
         hashes[name] = value.split(":")[1]
     if complete:
-        require(set(hashes) == {*images(version), SUMS}, "Release is incomplete")
+        require(set(hashes) == {*release_images(version), SUMS}, "Release is incomplete")
         manifest_hash = hashes.pop(SUMS)
         require(manifest_hash == expected == hashlib.sha256(checksums(hashes)).hexdigest(),
                 "Remote checksums do not match the reviewed release")
@@ -227,6 +264,21 @@ def current(version, build, expected):
 def release_notes(version, changes):
     source_url = f"https://github.com/{REPO}/tree/v{version}"
     chinese_url = f"https://github.com/{REPO}/blob/v{version}/README_zh_CN.md#下载"
+    if version == ARM_ONLY:
+        image = release_images(version)[0]
+        return f"""Apple silicon (ARM64) only · macOS 13 or later · Build 3
+
+{changes}
+
+### Download and install
+
+1. Download [`{image}`](https://github.com/{REPO}/releases/download/v{version}/{image}) and [`{SUMS}`](https://github.com/{REPO}/releases/download/v{version}/{SUMS}).
+2. Run `shasum -a 256 -c {SUMS}` in the folder containing both files. Continue only if the check passes.
+3. Open the DMG and drag ClickAPK to Applications. The app includes ADB.
+
+This ad hoc build is **not notarized**. macOS may block the first launch. Read [Apple’s guidance](https://support.apple.com/en-us/102445) before opening it.
+
+[English guide]({source_url}#download) · [简体中文]({chinese_url}) · [Build source](https://github.com/{REPO}/tree/{ARM_SOURCE}) · [GitHub Actions](https://github.com/{REPO}/actions/runs/{ARM_RUN})"""
     return f"""{changes}
 
 ### Download for macOS 13+
@@ -241,7 +293,7 @@ Read the [installation guide]({source_url}#download) and [Apple's guidance](http
 [macOS source and build scripts]({source_url}/macos) · [简体中文]({chinese_url}) · [Windows source only]({source_url}/windows)"""
 
 
-def publish(version, notes, release, hashes):
+def publish(version, notes, release, hashes, *, directory=DIR):
     tag = f"v{version}"
     name = f"ClickAPK {version}"
     notes = release_notes(version, notes)
@@ -258,7 +310,7 @@ def publish(version, notes, release, hashes):
     existing = remote_files(release, version, hashes[SUMS], complete=False)
     for asset_name, value in existing.items():
         require(hashes[asset_name] == value, "Conflicting draft asset. Review the draft before retrying")
-    missing = [str(DIR / name) for name in hashes if name not in existing]
+    missing = [str(directory / name) for name in hashes if name not in existing]
     if missing:
         subprocess.run(["gh", "release", "upload", tag, *missing, "--repo", REPO], check=True)
     endpoint = f"releases/{release['id']}"
@@ -266,8 +318,8 @@ def publish(version, notes, release, hashes):
     require(matches_draft(staged), "Draft changed during upload")
     remote_files(staged, version, hashes[SUMS])
     for asset in staged["assets"]:
-        require(asset["size"] == (DIR / asset["name"]).stat().st_size, "Asset length mismatch")
-    # Visibility changes only after all three server-side digests match.
+        require(asset["size"] == (directory / asset["name"]).stat().st_size, "Asset length mismatch")
+    # Visibility changes only after all server-side digests match.
     result = api(endpoint, method="PATCH", data={
         "draft": False, "prerelease": False, "make_latest": "true", "body": notes,
     })
@@ -280,15 +332,31 @@ def publish(version, notes, release, hashes):
 def promote(command, version, build, notes):
     require(command in ("plan", "publish") and notes, "Only versioned releases can be promoted")
     sha, run_id, expected = source(f"v{version}")
+    built_at = build_commit(version, build, sha, run_id, expected)
     release = current(version, build, expected)
     if release and not release["draft"]:
         return
-    name = rehearsal(run_id, sha)
+    name = rehearsal(run_id, built_at)
     if command == "plan":
         with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
             print(f"run_id={run_id}\ncandidate={name}", file=out)
     else:
         hashes = candidate(version)
+        if version == ARM_ONLY:
+            require(hashes[SUMS] == ARM_CANDIDATE_SUMS, "Unexpected 1.2.0 rehearsal manifest")
+            # Preserve the downloaded candidate and verify the separate release
+            # files before creating any draft. Never pass an Intel path to gh.
+            with tempfile.TemporaryDirectory() as tmp:
+                directory = Path(tmp)
+                image, = release_images(version)
+                shutil.copyfile(DIR / image, directory / image)
+                selected = {image: digest(directory / image)}
+                (directory / SUMS).write_bytes(checksums(selected))
+                selected[SUMS] = digest(directory / SUMS)
+                require(selected[image] == hashes[image] and selected[SUMS] == expected,
+                        "ARM64 release differs from the approved tag")
+                publish(version, notes, release, selected, directory=directory)
+            return
         require(hashes[SUMS] == expected, "Candidate differs from the approved tag")
         publish(version, notes, release, hashes)
 

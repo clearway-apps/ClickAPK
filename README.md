@@ -24,18 +24,15 @@
 
 ## Download
 
-ClickAPK requires **macOS 13 or later**. Open [GitHub Releases](https://github.com/clearway-apps/ClickAPK/releases) and look for **v1.2.0**. If it isn’t listed yet, you can [build from source](#build-from-source).
+The [ClickAPK v1.2.0 (Build 3)](https://github.com/clearway-apps/ClickAPK/releases/tag/v1.2.0) disk image is for **Apple silicon (M series) running macOS 13 or later**.
 
-Check **Apple menu → About This Mac** for your chip or processor. Under **Assets**, download `SHA256SUMS` and the DMG for your Mac.
+**[Download ClickAPK for Apple silicon (ARM64)](https://github.com/clearway-apps/ClickAPK/releases/download/v1.2.0/ClickAPK-1.2.0-macos-arm64.dmg)** · [SHA256SUMS](https://github.com/clearway-apps/ClickAPK/releases/download/v1.2.0/SHA256SUMS)
 
-| Your Mac | ClickAPK 1.2.0 (Build 3) |
-| --- | --- |
-| Apple silicon (M series) | `ClickAPK-1.2.0-macos-arm64.dmg` |
-| Intel | `ClickAPK-1.2.0-macos-x86_64.dmg` |
+Check **Apple menu → About This Mac** for your chip or processor. On Intel Macs, [build from source](#build-from-source).
 
 **Verify the download.** In Terminal, type `shasum -a 256` followed by a space, drag the DMG into the window and press Return. Compare the result with the entry for that file in `SHA256SUMS`. If they differ, discard the DMG.
 
-**First launch.** These builds use ad hoc signing and have no Apple notarization. macOS may block them. Verify the source and read [Apple’s app safety guidance](https://support.apple.com/en-us/102445) before deciding whether to open the app. Leave system protections enabled.
+**First launch.** This build uses ad hoc signing and has no Apple notarization. macOS may block it. Verify the source and read [Apple’s app safety guidance](https://support.apple.com/en-us/102445) before deciding whether to open the app. Leave system protections enabled.
 
 **Upgrading from ClickAndroid on Mac.** Quit the old app first. ClickAPK imports its installer preferences on first launch and uses the same installation history. If you used the old app as your default, select ClickAPK again under **Settings → File Associations**.
 

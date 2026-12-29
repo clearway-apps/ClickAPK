@@ -1,5 +1,6 @@
 """Offline tests. All GitHub, Git and upload calls are mocked."""
 
+import hashlib
 import os
 import plistlib
 import tempfile
@@ -242,6 +243,57 @@ class ReleaseTests(unittest.TestCase):
                 ci.rehearsal("12", self.sha)
         self.api.side_effect = [run, {"artifacts": [dict(name="candidate-2", expired=False)]}]
         self.assertEqual(ci.rehearsal("12", self.sha), "candidate-2")
+
+    def test_first_release_is_pinned_to_the_reviewed_build(self):
+        args = (ci.ARM_ONLY, 3, self.sha, ci.ARM_RUN, ci.ARM_RELEASE_SUMS)
+        self.git.side_effect = [ci.ARM_SOURCE, "README.md\nscripts/release_ci.py"]
+        self.assertEqual(ci.build_commit(*args), ci.ARM_SOURCE)
+        for build, run, checksum in [(4, ci.ARM_RUN, ci.ARM_RELEASE_SUMS),
+                                     (3, "1", ci.ARM_RELEASE_SUMS), (3, ci.ARM_RUN, "0" * 64)]:
+            with self.assertRaises(ValueError):
+                ci.build_commit(ci.ARM_ONLY, build, self.sha, run, checksum)
+        for parent, changed in [(self.sha, ""), (ci.ARM_SOURCE, "macos/Resources/Info.plist"),
+                                (ci.ARM_SOURCE, ".github/workflows/release.yml")]:
+            self.git.side_effect = [parent, changed]
+            with self.assertRaises(ValueError):
+                ci.build_commit(*args)
+        self.assertEqual(ci.build_commit("1.2.1", 4, self.sha, "99", "other"), self.sha)
+
+    def test_arm64_only_upload_preserves_original_candidate(self):
+        version = ci.ARM_ONLY
+        arm, intel = ci.images(version)
+        self.assertEqual(ci.release_images(version), [arm])
+        self.assertNotIn(intel, ci.release_notes(version, "Highlights"))
+        for name in self.hashes:
+            (ci.DIR / name).unlink()
+        for name in (arm, intel):
+            (ci.DIR / name).write_bytes(name.encode())
+        full = ci.candidate(version, assemble=True)
+        manifest = ci.checksums({arm: full[arm]})
+        expected = hashlib.sha256(manifest).hexdigest()
+        self.mock(ci, "source").return_value = self.sha, ci.ARM_RUN, expected
+        check = self.mock(ci, "rehearsal")
+        self.git.side_effect = [ci.ARM_SOURCE, "README.md"] * 2
+        assets = [dict(name=n, digest="sha256:" + h, size=size, state="uploaded")
+                  for n, h, size in [(arm, full[arm], len(arm)), (ci.SUMS, expected, len(manifest))]]
+        draft = dict(self.draft, tag_name=f"v{version}", name=f"ClickAPK {version}",
+                     body=ci.release_notes(version, "notes"))
+        public = dict(draft, draft=False, assets=assets, html_url="release")
+        self.api.side_effect = [[[]], draft, dict(draft, assets=assets), public, public, [[public]]]
+
+        def verify_upload(args, check):
+            files = [Path(arg) for arg in args if arg.endswith((".dmg", ci.SUMS))]
+            self.assertEqual({p.name: p.read_bytes() for p in files}, {arm: arm.encode(), ci.SUMS: manifest})
+
+        self.upload.side_effect = verify_upload
+        with patch.object(ci, "ARM_CANDIDATE_SUMS", full[ci.SUMS]), patch.object(ci, "ARM_RELEASE_SUMS", expected):
+            ci.promote("publish", version, 3, "notes")
+            ci.promote("publish", version, 3, "notes")
+        check.assert_called_once_with(ci.ARM_RUN, ci.ARM_SOURCE)
+        self.upload.assert_called_once()
+        self.assertEqual(ci.candidate(version), full)
+        with self.assertRaises(ValueError):
+            ci.remote_files({"assets": [dict(assets[0], name=intel)]}, version, expected, complete=False)
 
     def test_previous_build_handles_both_tag_layouts(self):
         path = "macos/Resources/Info.plist"
