@@ -2,6 +2,7 @@
 #include "../Shell.h"
 #include <shlwapi.h>
 #include <cstdio>
+#include <memory>
 #include <stdexcept>
 
 namespace {
@@ -59,6 +60,61 @@ ComPtr<IStream> openFile(const wchar_t* apk) {
     check(SHCreateStreamOnFileEx(apk, STGM_READ | STGM_SHARE_DENY_NONE,
                                 FILE_ATTRIBUTE_NORMAL, FALSE, nullptr, &stream), "open input");
     return stream;
+}
+
+std::wstring readTip(IQueryInfo* tip, DWORD flags) {
+    PWSTR value = nullptr;
+    const auto hr = tip->GetInfoTip(flags, &value);
+    std::unique_ptr<wchar_t, decltype(&CoTaskMemFree)> release(value, &CoTaskMemFree);
+    require(hr == S_OK && value, "get APK info tip");
+    return value;
+}
+
+void testInfoTip(const wchar_t* apk) {
+    auto file = create<IPersistFile>(ca::tipId);
+    check(file->Load(apk, STGM_READ), "load info tip file");
+    ComPtr<IQueryInfo> tip;
+    check(file->QueryInterface(IID_IQueryInfo, reinterpret_cast<void**>(tip.GetAddressOf())), "QI info tip");
+    const auto lines = readTip(tip.Get(), QITIPF_DEFAULT);
+    require(lines == L"包名：dev.clickapk.fixture\r\n版本名：4.2.0\r\n版本代码：42" ||
+            lines == L"Package name: dev.clickapk.fixture\r\nVersion name: 4.2.0\r\nVersion code: 42",
+            "three localized APK fields");
+    const auto single = readTip(tip.Get(), QITIPF_SINGLELINE);
+    require(single.find_first_of(L"\r\n") == std::wstring::npos &&
+            single.find(L"dev.clickapk.fixture") != std::wstring::npos &&
+            single.find(L"4.2.0") != std::wstring::npos && single.find(L"42") != std::wstring::npos,
+            "single-line info tip");
+    require(readTip(tip.Get(), QITIPF_USENAME) == PathFindFileNameW(apk), "file name request");
+    const auto missing = std::wstring(apk) + L".missing.apk";
+    check(file->Load(missing.c_str(), STGM_READ), "change info tip file");
+    PWSTR absent = nullptr;
+    require(tip->GetInfoTip(0, &absent) != S_OK && !absent, "no stale text for a missing APK");
+    auto streamInit = create<IInitializeWithStream>(ca::tipId);
+    auto stream = openFile(apk);
+    check(streamInit->Initialize(stream.Get(), STGM_READ), "initialize info tip from stream");
+    tip.Reset();
+    check(streamInit->QueryInterface(IID_IQueryInfo, reinterpret_cast<void**>(tip.GetAddressOf())), "QI stream tip");
+    require(readTip(tip.Get(), QITIPF_DEFAULT) == lines, "stream and path info tips agree");
+    std::puts("PASS APK info tip, file name, single line, stream and missing file");
+
+    if (!registered) return;
+    // Test Explorer's effective association only when it selects this handler.
+    wchar_t provider[64]{};
+    DWORD length = ARRAYSIZE(provider);
+    CLSID clsid{};
+    if (AssocQueryStringW(ASSOCF_NONE, ASSOCSTR_SHELLEXTENSION, L".apk",
+            L"{00021500-0000-0000-C000-000000000046}", provider, &length) != S_OK ||
+            FAILED(CLSIDFromString(provider, &clsid)) || clsid != ca::tipId) {
+        std::puts("SKIP Explorer lookup: ClickAPK is not the active APK info tip provider");
+        return;
+    }
+    ComPtr<IShellItem> item;
+    check(SHCreateItemFromParsingName(apk, nullptr, IID_PPV_ARGS(item.GetAddressOf())), "Shell item");
+    tip.Reset();
+    check(item->BindToHandler(nullptr, BHID_SFUIObject, IID_IQueryInfo,
+                              reinterpret_cast<void**>(tip.GetAddressOf())), "Shell info tip lookup");
+    require(readTip(tip.Get(), QITIPF_DEFAULT) == lines, "Shell APK tooltip text");
+    std::puts("PASS Explorer APK info tip association");
 }
 
 void testIcon(const wchar_t* apk) {
@@ -160,6 +216,7 @@ int wmain(int argc, wchar_t** argv) {
             canUnload = reinterpret_cast<CanUnload>(GetProcAddress(dll, "DllCanUnloadNow"));
             require(factory && canUnload, "COM exports");
         }
+        if (!_wcsicmp(PathFindExtensionW(argv[2]), L".apk")) testInfoTip(argv[2]);
         testIcon(argv[2]);
         testThumbnail(argv[2]);
         testPreview(argv[2]);

@@ -80,24 +80,27 @@ public static class PackageReader
     private static FileStream Open(string path)
         => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
 
-    public static PackageInfo Read(string path) => ReadFile(path, true);
+    private enum ReadMode { Manifest, InfoTip, Preview }
 
-    private static PackageInfo ReadFile(string path, bool display)
+    public static PackageInfo Read(string path) => ReadFile(path, ReadMode.Preview);
+    public static PackageInfo ReadInfoTip(string path) => ReadFile(path, ReadMode.InfoTip);
+
+    private static PackageInfo ReadFile(string path, ReadMode mode)
     {
         path = Path.GetFullPath(path);
         using var input = Open(path);
         using var zip = new ZipArchive(input, ZipArchiveMode.Read);
-        if (zip.GetEntry("AndroidManifest.xml") != null) return ReadApk(zip, path, display);
+        if (zip.GetEntry("AndroidManifest.xml") != null) return ReadApk(zip, path, mode);
 
         // Explorer can supply an IStream whose backing file has no original extension.
         var entries = Entries(zip);
         var meta = ReadXapkManifest(zip);
         var apk = BaseEntry(entries, meta);
-        var result = ReadNested(apk, path, display);
+        var result = ReadNested(apk, path, mode);
         if (result.SplitName != null || (!string.IsNullOrEmpty(meta?.Package) && result.PackageName != meta.Package))
             throw new InvalidDataException(T("未找到匹配的主 APK，请检查安装包。", "No matching base APK was found. Check the package."));
         result.Container = true;
-        if (display)
+        if (mode == ReadMode.Preview)
         {
             result.Labels = (result.Labels.Zh ?? meta?.Name, result.Labels.En ?? meta?.Name);
             if (result.Icon == null && zip.GetEntry("icon.png") != null)
@@ -114,11 +117,11 @@ public static class PackageReader
             .FirstOrDefault() ?? throw new InvalidDataException(T("压缩包中未找到 APK。", "This archive contains no APKs."));
     }
 
-    private static PackageInfo ReadNested(ZipArchiveEntry apk, string path, bool display)
+    private static PackageInfo ReadNested(ZipArchiveEntry apk, string path, ReadMode mode)
     {
         using var nested = Nested(apk);
         using var inner = new ZipArchive(nested, ZipArchiveMode.Read);
-        return ReadApk(inner, path, display);
+        return ReadApk(inner, path, mode);
     }
 
     private static Stream Nested(ZipArchiveEntry entry)
@@ -146,7 +149,7 @@ public static class PackageReader
         return int.TryParse(value.AsString(), NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 0;
     }
 
-    private static PackageInfo ReadApk(ZipArchive zip, string path, bool display)
+    private static PackageInfo ReadApk(ZipArchive zip, string path, ReadMode mode)
     {
         var manifest = zip.GetEntry("AndroidManifest.xml");
         if (manifest == null || zip.Entries.Count(e => e.FullName == "AndroidManifest.xml") != 1)
@@ -155,22 +158,24 @@ public static class PackageReader
         string package = root["package"].Text;
         if (root.Name != "manifest" || package == null || package.Length > 223 || !PackageId.IsMatch(package))
             throw new InvalidDataException(T("APK 清单中的包名缺失或无效。", "The package name in the APK manifest is missing or invalid."));
-        var sdk = root.Children.FirstOrDefault(e => e.Name == "uses-sdk");
+        var sdk = mode == ReadMode.InfoTip ? null : root.Children.FirstOrDefault(e => e.Name == "uses-sdk");
+        var versionName = root["versionName"];
         string split = root["split"].Text;
         var info = new PackageInfo {
             FilePath = path, PackageName = package, SplitName = string.IsNullOrEmpty(split) ? null : split,
             VersionCode = ((long)Number(root["versionCodeMajor"]) << 32) | (uint)Number(root["versionCode"]),
-            VersionName = root["versionName"].AsString(),
+            VersionName = versionName.AsString(),
             MinSdk = sdk == null ? 0 : Number(sdk["minSdkVersion"]),
             TargetSdk = sdk == null ? 0 : Number(sdk["targetSdkVersion"])
         };
-        if (!display) return info;
-        var app = root.Children.FirstOrDefault(e => e.Name == "application");
+        // Hover only needs resources.arsc when the version name is a resource reference.
+        if (mode == ReadMode.Manifest || (mode == ReadMode.InfoTip && !versionName.IsRef)) return info;
+        var app = mode == ReadMode.Preview ? root.Children.FirstOrDefault(e => e.Name == "application") : null;
         var table = new ResourceTable(null);
         try
         {
             table = new ResourceTable(Bytes(zip.GetEntry("resources.arsc"), 64 * MiB));
-            info.VersionName = table.String(root["versionName"]);
+            info.VersionName = table.String(versionName);
             if (app != null)
                 info.Labels = (table.String(app["label"], chineseLabel: true), table.String(app["label"], chineseLabel: false));
         }
@@ -196,7 +201,7 @@ public static class PackageReader
         // decompressing the complete base APK twice during a normal double-click.
         if (paths.Length == 1) return new[] { new[] { paths[0] } };
         var groups = new List<(int Index, string[] Files)>();
-        var inputs = paths.Select((p, i) => (Index: i, File: p, Info: ReadFile(p, false))).ToArray();
+        var inputs = paths.Select((p, i) => (Index: i, File: p, Info: ReadFile(p, ReadMode.Manifest))).ToArray();
         foreach (var item in inputs.Where(it => it.Info.Container))
             groups.Add((item.Index, new[] { item.File }));
         foreach (var set in inputs.Where(it => !it.Info.Container)
@@ -278,7 +283,7 @@ public static class PackageReader
         using var zip = new ZipArchive(input, ZipArchiveMode.Read);
         if (zip.GetEntry("AndroidManifest.xml") != null)
         {
-            var standalone = paths.Select(p => ReadFile(p, false)).ToList();
+            var standalone = paths.Select(p => ReadFile(p, ReadMode.Manifest)).ToList();
             if (standalone.Any(a => a.Container)) throw new InvalidDataException(T("不能将压缩包当作单独的 APK 分包。", "An archive cannot be used as an individual split APK."));
             return Select(standalone, spec, false);
         }
@@ -314,7 +319,7 @@ public static class PackageReader
                 string path = Extract(entry, apks.Count.ToString(CultureInfo.InvariantCulture) + ".apk");
                 using var apk = Open(path);
                 using var inner = new ZipArchive(apk, ZipArchiveMode.Read);
-                apks.Add(ReadApk(inner, path, false));
+                apks.Add(ReadApk(inner, path, ReadMode.Manifest));
             }
 
             var result = Select(apks, spec, toc != null);
@@ -323,7 +328,7 @@ public static class PackageReader
             // uninstall prompt differ from the one sent to this device.
             var previewEntry = BaseEntry(entries, meta);
             int previewIndex = Array.IndexOf(files, previewEntry);
-            var preview = previewIndex < 0 ? ReadNested(previewEntry, paths[0], false) : apks[previewIndex];
+            var preview = previewIndex < 0 ? ReadNested(previewEntry, paths[0], ReadMode.Manifest) : apks[previewIndex];
             if (preview.SplitName != null || preview.PackageName != package || preview.VersionCode != apks[0].VersionCode)
                 throw new InvalidDataException(T("预览与设备安装包的包名或版本不一致，已停止安装。", "Installation stopped. The package name or version differs from the preview."));
             if (!string.IsNullOrEmpty(meta?.Package) && meta.Package != package)

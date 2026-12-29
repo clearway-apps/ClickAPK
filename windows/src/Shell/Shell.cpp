@@ -151,6 +151,7 @@ public:
         if (outer) return CLASS_E_NOAGGREGATION;
         try {
             if (id == previewId) return createPreview(iid, out);
+            if (id == tipId) return createInfoTip(iid, out);
             IUnknown* object = nullptr;
             if (id == iconId) object = static_cast<IPersistFile*>(new IconHandler());
             else object = static_cast<IThumbnailProvider*>(new Thumbnail());
@@ -179,7 +180,7 @@ extern "C" HRESULT WINAPI DllCanUnloadNow() {
 extern "C" HRESULT WINAPI DllGetClassObject(REFCLSID id, REFIID iid, void** out) {
     if (!out) return E_POINTER;
     *out = nullptr;
-    if (id != ca::iconId && id != ca::thumbId && id != ca::previewId)
+    if (id != ca::iconId && id != ca::thumbId && id != ca::previewId && id != ca::tipId)
         return CLASS_E_CLASSNOTAVAILABLE;
     auto* factory = new (std::nothrow) ca::Factory(id);
     if (!factory) return E_OUTOFMEMORY;

@@ -77,6 +77,18 @@ static class Program
         finally { CultureInfo.CurrentUICulture = originalLanguage; }
         string apk = Path.Combine(AppContext.BaseDirectory, "Fixtures", "fixture.apk");
         string apks = apk + "s";
+        foreach (var path in new[] { apk, apks })
+        {
+            var tip = PackageReader.ReadInfoTip(path);
+            Check(tip.PackageName == Package && tip.VersionName == "4.2.0" && tip.VersionCode == 42 &&
+                  tip.Icon == null && tip.Label == null && tip.MinSdk == 0 && tip.TargetSdk == 0,
+                  $"info tip resolves the version resource without preview data for {Path.GetExtension(path)}");
+        }
+        var literal = PackageReader.ReadInfoTip(Manifest("major.apk", 37, "versionCodeMajor='2' versionName='测试版'"));
+        Check(literal.VersionName == "测试版" && literal.VersionCode == 8589934629L, "info tip with literal name and 64-bit version code");
+        var unnamed = PackageReader.ReadInfoTip(Manifest("unnamed.apk", 1));
+        Check(unnamed.PackageName == Package && unnamed.VersionCode == 1 && unnamed.VersionName == null,
+              "info tip preserves identity without a version name");
         var info = PackageReader.Read(apk);
         Check(info.PackageName == Package && info.SplitName == null, "binary manifest package identity");
         try
@@ -138,6 +150,9 @@ static class Program
         Check(expanded.Apks.Length == 2 && expanded.Obbs.Count == 2 && File.ReadAllText(expanded.Obbs[main]) == "main" &&
               Path.GetFileName(expanded.Obbs[patch]) == patch, "XAPK with old main and current patch OBB");
         var probe = Path.ChangeExtension(apk, "xapk");
+        var xapkTip = PackageReader.ReadInfoTip(probe);
+        Check(xapkTip.PackageName == "dev.clickapk.obbfixture" && xapkTip.VersionName == "4.2" &&
+              xapkTip.VersionCode == 42 && xapkTip.Icon == null && xapkTip.Label == null, "XAPK base info tip");
         var resources = PackageReader.Prepare(new[] { probe }, Temp, Arm);
         Check(PackageReader.Read(probe).PackageName == "dev.clickapk.obbfixture" &&
               PackageReader.Read(resources.Apks.Single()).VersionCode == 42, "signed OBB probe APK and manifest");
@@ -177,6 +192,7 @@ static class Program
         Check(Directory.GetDirectories(Temp).Length == dirs, "cleanup only failed staging directories");
         var duplicate = Zip("duplicate.apk", ("AndroidManifest.xml", bytes), ("AndroidManifest.xml", bytes));
         Reject(() => PackageReader.Read(duplicate), "ambiguous manifest");
+        Reject(() => PackageReader.ReadInfoTip(duplicate), "ambiguous manifest in info tip");
         Reject(() => PackageReader.Read(Manifest("bad.apk", 1, "package='other'")), "malformed XML");
         var weird = Zip("malformed.apk", ("AndroidManifest.xml", new byte[] { 3, 0, 1, 0, 255, 255, 255, 255 }));
         Reject(() => PackageReader.Read(weird), "invalid binary XML size");

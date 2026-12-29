@@ -31,6 +31,7 @@ extern LONG objects;
 constexpr CLSID iconId = {0xc6cd92f4,0xac12,0x4f3f,{0xa7,0x60,0xf4,0x00,0xda,0xc2,0x3e,0xd6}};
 constexpr CLSID thumbId = {0x856b9881,0xf122,0x4b75,{0x9f,0xa2,0xbc,0x0e,0x27,0x2c,0x0c,0xb2}};
 constexpr CLSID previewId = {0x44d590da,0x8690,0x4662,{0x90,0xf1,0x72,0x33,0xb0,0x9a,0x3b,0x92}};
+constexpr CLSID tipId = {0x9e9b163b,0x93ac,0x4a81,{0x8c,0xf2,0x77,0xab,0xa0,0xbb,0xa5,0x81}};
 
 struct Metadata {
     std::array<std::wstring, 6> fields; // label, package, version name/code, min/target SDK
@@ -39,7 +40,10 @@ struct Metadata {
 };
 
 std::wstring sibling(const wchar_t* name);
-bool inspect(const std::wstring& path, IStream* stream, DWORD timeLimit, Metadata& result);
+bool useChinese();
+enum class InspectMode { Preview, InfoTip };
+bool inspect(const std::wstring& path, IStream* stream, DWORD timeLimit, Metadata& result,
+             InspectMode mode = InspectMode::Preview);
 HBITMAP bitmap(const Metadata& meta, UINT edge);
 HICON icon(const Metadata& meta, UINT edge);
 
@@ -74,4 +78,5 @@ struct Input {
     }
 };
 HRESULT createPreview(REFIID iid, void** out);
+HRESULT createInfoTip(REFIID iid, void** out);
 }

@@ -6,7 +6,6 @@
 #include <strsafe.h>
 
 namespace ca {
-namespace {
 // Explorer runs in a separate process. The installed app mirrors only the
 // language choice here, so no installer settings or history need to be read.
 bool useChinese() {
@@ -20,6 +19,7 @@ bool useChinese() {
     return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE;
 }
 
+namespace {
 // Keep the preview host responsive while the read-only inspector processes the file.
 // Neither a worker nor a posted window message owns a pointer to the preview object.
 struct ViewData {

@@ -35,19 +35,33 @@ try {
     if ($LASTEXITCODE -ne 0 -or $meta[1] -ne 'dev.clickapk.obbfixture') { throw 'XAPK reader failed.' }
     & "$Payload\adb\adb.exe" version
     if ($LASTEXITCODE -ne 0) { throw 'Bundled ADB failed to start.' }
-    $Start = Start-Process -FilePath "$Payload\ClickAPK.exe" -PassThru
-    $end = [DateTime]::UtcNow.AddSeconds(20)
-    do {
-        Start-Sleep -Milliseconds 300
-        $Start.Refresh()
-        if ($Start.HasExited) { throw 'Desktop exited before showing the main window.' }
-    } while (($Start.MainWindowHandle -eq 0 -or $Start.MainWindowTitle -ne 'ClickAPK') -and [DateTime]::UtcNow -lt $end)
-    if ($Start.MainWindowHandle -eq 0 -or $Start.MainWindowTitle -ne 'ClickAPK' -or !$Start.Responding) {
-        throw 'Could not find the ClickAPK desktop window.'
+    Add-Type -AssemblyName UIAutomationClient
+    foreach ($iconState in 'original','damaged','missing') {
+        # Only change the temporary copy. Desktop startup must not depend on Explorer's ICO.
+        if ($iconState -eq 'damaged') { [IO.File]::WriteAllText("$Payload\ClickAPK.ico", 'invalid icon') }
+        if ($iconState -eq 'missing') { Remove-Item -LiteralPath "$Payload\ClickAPK.ico" }
+        $Start = Start-Process -FilePath "$Payload\ClickAPK.exe" -PassThru
+        $end = [DateTime]::UtcNow.AddSeconds(20)
+        do {
+            Start-Sleep -Milliseconds 300
+            $Start.Refresh()
+            if ($Start.HasExited) { throw "Desktop exited before showing the main window ($iconState icon)." }
+        } while (($Start.MainWindowHandle -eq 0 -or $Start.MainWindowTitle -ne 'ClickAPK') -and [DateTime]::UtcNow -lt $end)
+        if ($Start.MainWindowHandle -eq 0 -or $Start.MainWindowTitle -ne 'ClickAPK' -or !$Start.Responding) {
+            throw "Could not find the ClickAPK desktop window ($iconState icon)."
+        }
+        # The startup error message box also has the title ClickAPK.
+        $window = [System.Windows.Automation.AutomationElement]::FromHandle($Start.MainWindowHandle)
+        if ($window.Current.FrameworkId -ne 'WPF') { throw "Expected the WPF main window ($iconState icon)." }
+        if ($iconState -eq 'original') {
+            $second = Start-Process -FilePath "$Payload\ClickAPK.exe" -PassThru
+            if (!$second.WaitForExit(10000) -or $second.ExitCode -ne 0) { throw 'Single instance hand-off failed.' }
+        }
+        if (!$Start.CloseMainWindow() -or !$Start.WaitForExit(10000) -or $Start.ExitCode -ne 0) {
+            throw "Idle main window did not close cleanly ($iconState icon)."
+        }
+        Write-Output "PASS desktop startup and close with $iconState icon"
     }
-    $second = Start-Process -FilePath "$Payload\ClickAPK.exe" -PassThru
-    if (!$second.WaitForExit(10000) -or $second.ExitCode -ne 0) { throw 'Single instance hand-off failed.' }
-    if (!$Start.CloseMainWindow() -or !$Start.WaitForExit(10000)) { throw 'Idle main window did not close.' }
     if (((Get-ExtensionState) -join ';') -ne $before) { throw 'File association state changed.' }
     Write-Output 'PASS portable app, XAPK inspection, ADB, IPC, idle close and file associations'
 } finally {

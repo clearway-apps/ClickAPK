@@ -12,7 +12,7 @@
 
 | 文件 | 用途 |
 |---|---|
-| `ClickAPK-Setup-x64.exe` | 安装到当前用户目录，注册文件关联候选、图标、缩略图和只读预览。 |
+| `ClickAPK-Setup-x64.exe` | 为当前用户安装，可选择安装目录，注册文件关联候选、图标、缩略图、只读预览和 APK 悬停提示。 |
 | `ClickAPK-Portable-x64.zip` | 完整解压后运行 `ClickAPK.exe`，无需注册资源管理器扩展。 |
 | `ClickAPK-Windows-Tests.zip` | 本地验收包，含三个测试安装包、原生扩展测试程序、PowerShell 脚本及说明。 |
 | `SHA256SUMS.txt` | 核对上述三个文件的 SHA-256 校验值。 |
@@ -20,6 +20,12 @@
 本地安装包没有代码签名。公开分发前需在两套目标系统完成兼容性测试，并复核签名与第三方组件的分发条件。测试步骤见[使用说明](使用说明.txt)。
 
 ## 开发者使用流程
+
+安装版在欢迎页之后可选择安装位置，默认使用 `%LOCALAPPDATA%\Programs\ClickAPK`。升级时会显示上次的目录，也可以改选其他可写文件夹。更换安装位置会保留设置和安装历史。
+
+安装后，在资源管理器中将鼠标停在本地 `.apk` 文件上，可查看包名、版本名和版本代码。悬停不会安装应用或连接手机。提示跟随 ClickAPK 的界面语言。便携版不注册此功能。
+
+如果 APK 图标或悬停提示没有刷新，可在安装完成页勾选「重启资源管理器以刷新 APK 图标」。此项默认关闭，与启动 ClickAPK 的选项相互独立。请先完成文件复制或移动，重启时桌面和任务栏会短暂消失。
 
 旧版 ClickAndroid 安装版与 ClickAPK 共用资源管理器扩展标识。升级时先退出并卸载旧版，再安装 ClickAPK，按需重新选择默认应用。安装版和便携版会分别读取对应旧版的设置与安装历史。新版本只写入自己的目录，已有 ClickAPK 配置优先。
 
@@ -36,10 +42,10 @@
 ```sh
 python3 build/package.py --test-only
 python3 build/package.py
-python3 packaging/verify-dist.py --sevenzip /path/to/7zz
+python3 packaging/verify-dist.py --require-unsigned --sevenzip /path/to/7zz
 ```
 
-使用 `--test-only` 只构建和测试，不生成发行包。`bin/`、`obj/` 和依赖缓存保留在 Windows 工程内。`verify-dist.py` 默认读取仓库根目录的 `dist/windows/`。
+使用 `--test-only` 只构建和测试，不生成发行包。`bin/`、`obj/` 和依赖缓存保留在 Windows 工程内。`verify-dist.py` 默认读取仓库根目录的 `dist/windows/`。`--require-unsigned` 检查 ClickAPK 自有的 8 个程序和库是否都没有嵌入签名，保留第三方文件的原始签名。
 
 Windows 上可以用 python 替代 python3。首次恢复依赖需要访问 NuGet。完整打包脚本默认下载固定版本的 Google Windows Platform-Tools 并核实 SHA-256，也可通过 `--platform-tools <本地压缩包>` 传入同一份原始 ZIP。编译器和 NSIS 未加入 PATH 时，设置 CXX、MAKENSIS 和 NSISDIR，参见[打包与资源管理器扩展说明](packaging/README.md)。
 

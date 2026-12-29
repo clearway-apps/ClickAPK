@@ -1,4 +1,4 @@
-ClickAPK Windows 1.0.0 - bundled third party components
+ClickAPK Windows - bundled third party components
 
 Android Platform-Tools 37.0.3 (Windows) / unmodified adb.exe, AdbWinApi.dll and AdbWinUsbApi.dll
 Copyright The Android Open Source Project and contributors.

@@ -1,17 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ClickAPK.Adb;
 using ClickAPK.Core;
 using static ClickAPK.Localization;
+using Drawing=System.Drawing;
 using Forms=System.Windows.Forms;
 
 namespace ClickAPK.Desktop;
@@ -42,10 +43,9 @@ public partial class MainWindow : Window
     {
         this.settings = settings;
         InitializeComponent();
-        string ico = Path.Combine(Program.Folder,"ClickAPK.ico");
-        Icon = AppMark.Source = new BitmapImage(new Uri(ico));
+        var appIcon = LoadAppIcon();
         ApplyInterfaceLanguage();
-        tray = new Forms.NotifyIcon { Icon=new System.Drawing.Icon(ico), Text="ClickAPK" };
+        tray = new Forms.NotifyIcon { Icon=appIcon ?? Drawing.SystemIcons.Application, Text="ClickAPK" };
         tray.DoubleClick += (_,_) => RestoreWindow();
         flow = new InstallFlow(queue,Render,AskAsync,Record);
         timer.Tick += async (_,_) => { if (IsVisible || HasWork) await Scan(); };
@@ -59,7 +59,38 @@ public partial class MainWindow : Window
             await Scan();
         }
         Closing += ClosingWindow;
-        Closed += (_,_) => {timer.Stop(); lifetime.Cancel(); tray.Visible=false; tray.Dispose();};
+        Closed += (_,_) =>
+        {
+            timer.Stop();
+            lifetime.Cancel();
+            tray.Visible=false;
+            tray.Dispose();
+            appIcon?.Dispose();
+        };
+    }
+
+    Drawing.Icon LoadAppIcon()
+    {
+        // Use the native icon embedded in the EXE. Explorer uses the separate ICO file.
+        Drawing.Icon icon = null;
+        try
+        {
+            icon = Drawing.Icon.ExtractAssociatedIcon(typeof(MainWindow).Assembly.Location);
+            if (icon != null)
+            {
+                var source = Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty,
+                    BitmapSizeOptions.FromEmptyOptions());
+                source.Freeze();
+                Icon = AppMark.Source = source;
+            }
+        }
+        catch (Exception e)
+        {
+            // A missing icon or failed WPF conversion must not prevent startup.
+            System.Diagnostics.Trace.TraceWarning("ClickAPK icon unavailable: {0}", e.Message);
+        }
+        if (AppMark.Source == null) AppMark.Visibility = Visibility.Collapsed;
+        return icon;
     }
 
     void ApplyInterfaceLanguage()
@@ -77,7 +108,8 @@ public partial class MainWindow : Window
         Resources["Cancel"] = T("取消","Cancel");
         Resources["ConfirmInstall"] = T("确认安装","Confirm install");
         Resources["ClearFinished"] = T("清除已完成","Clear finished");
-        VersionLabel.Text = (Program.Installed ? T("安装版","Installed") : T("便携版","Portable")) + "   ·   v1.0.0";
+        var version = typeof(MainWindow).Assembly.GetName().Version.ToString(3);
+        VersionLabel.Text = (Program.Installed ? T("安装版","Installed") : T("便携版","Portable")) + "   ·   v" + version;
         // Refresh the controls in place. A language switch must never replace the queue
         // or clear a pending selection, the active ADB session or the pinned device.
         lastDevices = lastJobs = null;

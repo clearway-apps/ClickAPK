@@ -81,14 +81,15 @@ std::vector<wchar_t> workerEnvironment() {
 
 // Never parse an archive inside Explorer. Cap both concurrent worker count and output.
 // The job owns the child even on exceptions, early EOF and malformed responses.
-bool run(const std::wstring& path, ULONGLONG deadline, std::string& output) {
+bool run(const std::wstring& path, ULONGLONG deadline, std::string& output, InspectMode mode) {
     static LONG active = 0;
     const LONG count = InterlockedIncrement(&active);
     struct Slot { ~Slot() { InterlockedDecrement(&active); } } slot;
     if (count > 4 || path.empty() || path.find(L'"') != std::wstring::npos) return false;
     const auto worker = sibling(L"ClickAPK.Inspect.exe");
     if (worker.empty() || GetTickCount64() >= deadline) return false;
-    auto cmd = L"\"" + worker + L"\" --shell \"" + path + L"\"";
+    const auto option = mode == InspectMode::InfoTip ? L" --infotip " : L" --shell ";
+    auto cmd = L"\"" + worker + L"\"" + option + L"\"" + path + L"\"";
     const auto working = worker.substr(0, worker.find_last_of(L'\\'));
     SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
     Handle readEnd, writeEnd;
@@ -229,7 +230,8 @@ bool parse(const std::string& data, Metadata& result) {
 }
 }
 
-bool inspect(const std::wstring& filename, IStream* stream, DWORD timeLimit, Metadata& result) {
+bool inspect(const std::wstring& filename, IStream* stream, DWORD timeLimit, Metadata& result,
+             InspectMode mode) {
     const ULONGLONG deadline = GetTickCount64() + timeLimit;
     TempInput temporary;
     std::wstring path = filename;
@@ -257,7 +259,7 @@ bool inspect(const std::wstring& filename, IStream* stream, DWORD timeLimit, Met
         attributes.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_OFFLINE)) return false;
     result.size = (static_cast<ULONGLONG>(attributes.nFileSizeHigh) << 32) | attributes.nFileSizeLow;
     std::string output;
-    return run(path, deadline, output) && parse(output, result);
+    return run(path, deadline, output, mode) && parse(output, result);
 }
 
 // Decode only bounded PNGs returned by the worker, never resources from the APK itself.

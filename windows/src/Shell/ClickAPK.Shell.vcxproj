@@ -52,6 +52,7 @@
     <ClCompile Include="Shell.cpp" />
     <ClCompile Include="Preview.cpp" />
     <ClCompile Include="Inspector.cpp" />
+    <ClCompile Include="InfoTip.cpp" />
     <None Include="Shell.def" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

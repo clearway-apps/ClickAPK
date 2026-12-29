@@ -4,16 +4,20 @@ import base64
 import hashlib
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
 import tempfile
 import urllib.request
+import xml.etree.ElementTree as ET
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT.parent / "dist" / "windows"
-VERSION = "1.0.0"
+VERSION = ET.parse(ROOT / "src/Desktop/Desktop.csproj").findtext(".//Version", "").strip()
+if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", VERSION):
+    raise ValueError("Expected X.Y.Z in Desktop.csproj")
 URL = "https://dl.google.com/android/repository/platform-tools_r37.0.3-win.zip"
 CHECKSUM = "89d108360a3bf2924d3bea837239edaccc22fd6ff5befd3787c4348a9fe4f09d"
 ADB_FILES = ("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll", "NOTICE.txt", "source.properties")
@@ -25,7 +29,12 @@ MANAGED = ("ClickAPK.exe", "ClickAPK.exe.config", "ClickAPK.ico",
 
 def run(*args):
     print("+", " ".join(str(s) for s in args), flush=True)
-    subprocess.run(list(map(str,args)),cwd=ROOT,check=True)
+    env = None
+    if args[0] == "dotnet":
+        # VsDevCmd exports Platform=x64 for C++. The managed solution only
+        # defines Any CPU and its individual projects choose their own targets.
+        env = {key: value for key, value in os.environ.items() if key.lower() != "platform"}
+    subprocess.run(list(map(str,args)),cwd=ROOT,check=True,env=env)
 
 def digest(path):
     h=hashlib.sha256()
@@ -54,8 +63,29 @@ def check_arch(file, arch):
     if data[:2]!=b"MZ" or data[start:start+4]!=b"PE\0\0" or struct.unpack_from("<H",data,start+4)[0]!=arch:
         raise ValueError("Unexpected PE type: "+str(file))
 
+def check_app_icon(desktop):
+    ico = (desktop / "ClickAPK.ico").read_bytes()
+    exe = (desktop / "ClickAPK.exe").read_bytes()
+    reserved, kind, count = struct.unpack_from("<HHH", ico)
+    if reserved or kind != 1 or not count:
+        raise ValueError("Invalid ClickAPK.ico directory")
+    for i in range(count):
+        w, h, planes, depth, size, offset = struct.unpack_from("<BB2xHHII", ico, 6 + 16*i)
+        w, h = w or 256, h or 256
+        frame = ico[offset:offset+size]
+        # A 32-bit directory entry alone is insufficient. Check the actual bitmap
+        # and its DWORD-aligned AND mask, including the doubled DIB height.
+        expected = 40 + 4*w*h + 4*((w+31)//32)*h
+        if (planes != 1 or depth != 32 or size != expected or len(frame) != size or
+                struct.unpack_from("<IiiHHI", frame) != (40, w, 2*h, 1, 32, 0)):
+            raise ValueError(f"Expected a 32-bit DIB in ClickAPK.ico at {w}x{h}")
+        if frame not in exe:
+            raise ValueError(f"ClickAPK.exe is missing the {w}x{h} application icon")
+    print(f"OK: {count} 32-bit application icon frames in ClickAPK.ico and ClickAPK.exe.")
+
 def build_and_test():
     run("dotnet","build","ClickAPK.sln","-c","Release","-p:ShouldIncludeNativeSkiaSharp=false","-p:Version="+VERSION)
+    check_app_icon(ROOT/"src/Desktop/bin/Release/net48")
     for name in ("Core","Adb","Packages","Flow"):
         run("dotnet","run","--project",f"tests/{name}/{name}.Tests.csproj","-c","Release","--no-build")
     worker=ROOT/"src/Inspect/bin/Release/net8.0/ClickAPK.Inspect.dll"
@@ -68,6 +98,11 @@ def build_and_test():
     if obb.decode("utf-8").splitlines()[1:4] != ["dev.clickapk.obbfixture", "4.2", "42"]:
         raise ValueError("Invalid shell metadata for the XAPK fixture")
     print("OK: shell metadata protocol for APK, APKS and XAPK.")
+    sample = ROOT/"tests/Packages/Fixtures/fixture.apk"
+    tip = subprocess.check_output(["dotnet", str(worker), "--infotip", str(sample)])
+    if tip.decode("utf-8").splitlines() != ["", "dev.clickapk.fixture", "4.2.0", "42", "", "", ""]:
+        raise ValueError("Invalid APK tooltip fields")
+    print("OK: APK tooltip contains package, version name and version code only.")
 
 def copy(path,stage,relative):
     dest = stage/relative
@@ -138,7 +173,7 @@ def main():
         report+=digest(kit)+"  "+kit.name+"\n"
         for item in (portable,installer,kit):
             os.replace(item,OUT/item.name)
-        (OUT/"SHA256SUMS.txt").write_text(report,encoding="ascii")
+        (OUT/"SHA256SUMS.txt").write_bytes(report.encode("ascii"))
         print(report)
 if __name__=="__main__":
     main()
