@@ -7,6 +7,7 @@ public struct ManifestMetadata: Equatable, Sendable {
     public var versionName: String?
     public var versionCode: String?
     public var appLabel: String?
+    var localizedLabels: [AppLanguage: String] = [:]
     public var minSdkVersion: String?
     public var targetSdkVersion: String?
     public var iconPath: String?
@@ -109,6 +110,7 @@ public enum APKParser {
                     return lhs.fileSizeBytes > rhs.fileSizeBytes
                 }
                 let base = sorted[0]
+                let namedAPK = sorted.first { $0.appLabel != nil }
                 let extras = sorted.dropFirst().map(\.fileURL)
                 let totalSize = group.reduce(Int64(0)) { $0 + $1.fileSizeBytes }
                 results.append(
@@ -116,13 +118,14 @@ public enum APKParser {
                         fileURL: base.fileURL,
                         additionalSplitURLs: Array(extras),
                         kind: .splitAPKs,
-                        fileName: "\(base.fileName) 等 \(group.count) 个分包",
+                        fileName: base.fileName,
                         fileSizeBytes: totalSize,
                         fileStamp: base.fileStamp,
                         packageName: base.packageName,
                         versionName: base.versionName ?? group.compactMap(\.versionName).first,
                         versionCode: base.versionCode ?? group.compactMap(\.versionCode).first,
-                        appLabel: base.appLabel ?? group.compactMap(\.appLabel).first,
+                        appLabel: namedAPK?.appLabel,
+                        localizedLabels: namedAPK?.localizedLabels ?? [:],
                         minSdkVersion: base.minSdkVersion ?? group.compactMap(\.minSdkVersion).first,
                         targetSdkVersion: base.targetSdkVersion ?? group.compactMap(\.targetSdkVersion).first,
                         iconData: base.iconData ?? group.compactMap(\.iconData).first,
@@ -198,7 +201,7 @@ public enum APKParser {
             base.versionCode = meta.versionCode ?? base.versionCode
             base.minSdkVersion = meta.minSdkVersion ?? base.minSdkVersion
             base.targetSdkVersion = meta.targetSdkVersion ?? base.targetSdkVersion
-            let resources = resolveManifestStrings(&base, url: apk, includeVersion: fullPreview)
+            let resources = resolveManifestStrings(&base, url: apk, forThumbnail: !fullPreview)
             meta = base
             if iconImage == nil {
                 iconImage = APKIconRenderer.renderIconImage(
@@ -254,14 +257,24 @@ public enum APKParser {
     // Quick Look can reuse this table for the icon instead of reading resources.arsc twice.
     @discardableResult
     private static func resolveManifestStrings(
-        _ meta: inout ManifestMetadata, url: URL, includeVersion: Bool
+        _ meta: inout ManifestMetadata, url: URL, forThumbnail: Bool = false
     ) -> AndroidResourceTable? {
         let needLabel = meta.appLabel == nil && meta.labelResId != nil
-        let needVersion = includeVersion && meta.versionName == nil && meta.versionNameResId != nil
+        let needVersion = !forThumbnail && meta.versionName == nil && meta.versionNameResId != nil
         guard needLabel || needVersion,
               let arsc = extractZipEntry(from: url, entryName: "resources.arsc"),
               let table = AndroidResourceTable(data: arsc) else { return nil }
-        if needLabel, let id = meta.labelResId { meta.appLabel = table.resolveBestString(for: id) }
+        if needLabel, let id = meta.labelResId {
+            if forThumbnail {
+                // Thumbnails show the icon only and need no access to the language preference.
+                meta.appLabel = table.resolveBestString(for: id)
+            } else {
+                // Retain both names so changing languages never requires reopening a queued APK.
+                meta.localizedLabels[.english] = table.resolveBestString(for: id, language: .english)
+                meta.localizedLabels[.simplifiedChinese] = table.resolveBestString(for: id, language: .simplifiedChinese)
+                meta.appLabel = meta.localizedLabels[AppLanguage.isChinese ? .simplifiedChinese : .english]
+            }
+        }
         if needVersion, let id = meta.versionNameResId { meta.versionName = table.resolveBestString(for: id) }
         return table
     }
@@ -301,13 +314,14 @@ public enum APKParser {
             if metadata.targetSdkVersion == nil { metadata.targetSdkVersion = aaptMeta.targetSdkVersion }
             if let label = aaptMeta.appLabel, !label.isEmpty {
                 metadata.appLabel = label
+                metadata.localizedLabels = aaptMeta.localizedLabels
             }
             if let iconPath = aaptMeta.iconPath, !iconPath.isEmpty {
                 metadata.iconPath = iconPath
             }
         }
 
-        resolveManifestStrings(&metadata, url: url, includeVersion: true)
+        resolveManifestStrings(&metadata, url: url)
 
         let iconData = APKIconRenderer.renderIconPNG(from: url, manifest: metadata, size: 256)
             ?? extractBestIconData(from: url, preferredPath: metadata.iconPath)
@@ -323,6 +337,7 @@ public enum APKParser {
             versionName: metadata.versionName,
             versionCode: metadata.versionCode,
             appLabel: metadata.appLabel,
+            localizedLabels: metadata.localizedLabels,
             minSdkVersion: metadata.minSdkVersion,
             targetSdkVersion: metadata.targetSdkVersion,
             iconData: iconData,
@@ -370,7 +385,10 @@ public enum APKParser {
                 meta.packageName = meta.packageName ?? parsed.packageName
                 meta.versionName = meta.versionName ?? parsed.versionName
                 meta.versionCode = meta.versionCode ?? parsed.versionCode
-                meta.appLabel = meta.appLabel ?? parsed.appLabel
+                if meta.appLabel == nil {
+                    meta.appLabel = parsed.appLabel
+                    meta.localizedLabels = parsed.localizedLabels
+                }
                 meta.minSdkVersion = meta.minSdkVersion ?? parsed.minSdkVersion
                 meta.targetSdkVersion = meta.targetSdkVersion ?? parsed.targetSdkVersion
                 if iconData == nil { iconData = parsed.iconData }
@@ -388,6 +406,7 @@ public enum APKParser {
             versionName: meta.versionName,
             versionCode: meta.versionCode,
             appLabel: meta.appLabel,
+            localizedLabels: meta.localizedLabels,
             minSdkVersion: meta.minSdkVersion,
             targetSdkVersion: meta.targetSdkVersion,
             iconData: iconData,
@@ -426,7 +445,7 @@ public enum APKParser {
             throw NSError(
                 domain: "ClickAPK.APKParser",
                 code: 1,
-                userInfo: [NSLocalizedDescriptionKey: "压缩包中未找到可安装的 .apk 文件"]
+                userInfo: [NSLocalizedDescriptionKey: L("压缩包中未找到可安装的 .apk 文件", "No installable APK files were found in the archive.")]
             )
         }
 
@@ -454,7 +473,7 @@ public enum APKParser {
             throw NSError(
                 domain: "ClickAPK.APKParser",
                 code: 2,
-                userInfo: [NSLocalizedDescriptionKey: "无法解压分包中的 APK 文件"]
+                userInfo: [NSLocalizedDescriptionKey: L("无法解压分包中的 APK 文件", "Could not extract the split APK files.")]
             )
         }
 
@@ -954,6 +973,7 @@ public enum APKParser {
     public static func parseAapt2BadgingOutput(_ output: String) -> ManifestMetadata {
         var meta = ManifestMetadata()
         var zhLabel: String?
+        var enLabel: String?
         var defaultLabel: String?
         var bestIconDensity = -1
         var bestIconPath: String?
@@ -969,8 +989,10 @@ public enum APKParser {
                 if let val = extractSingleQuoted(s) { meta.minSdkVersion = val }
             } else if s.hasPrefix("targetSdkVersion:") {
                 if let val = extractSingleQuoted(s) { meta.targetSdkVersion = val }
-            } else if s.hasPrefix("application-label-zh-CN:") || s.hasPrefix("application-label-zh:") {
+            } else if s.hasPrefix("application-label-zh-CN:") || (zhLabel == nil && s.hasPrefix("application-label-zh:")) {
                 if let val = extractSingleQuoted(s) { zhLabel = val }
+            } else if s.hasPrefix("application-label-en:") || (enLabel == nil && s.hasPrefix("application-label-en-US:")) {
+                if let val = extractSingleQuoted(s) { enLabel = val }
             } else if s.hasPrefix("application-label:") {
                 if let val = extractSingleQuoted(s) { defaultLabel = val }
             } else if s.hasPrefix("application-icon-") {
@@ -990,7 +1012,9 @@ public enum APKParser {
             }
         }
 
-        meta.appLabel = zhLabel ?? defaultLabel
+        meta.localizedLabels[.simplifiedChinese] = zhLabel ?? defaultLabel ?? enLabel
+        meta.localizedLabels[.english] = enLabel ?? defaultLabel ?? zhLabel
+        meta.appLabel = meta.localizedLabels[AppLanguage.isChinese ? .simplifiedChinese : .english]
         meta.iconPath = bestIconPath ?? fallbackIconPath
         return meta
     }

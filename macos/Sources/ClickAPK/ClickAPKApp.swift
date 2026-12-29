@@ -103,12 +103,21 @@ struct ClickAPKApp: App {
     var body: some Scene {
         Window(Self.displayName, id: "main") {
             ContentView(viewModel: viewModel)
+                .environment(\.locale, AppLanguage.locale)
                 .background(MainWindowAccessor())
         }
         .windowResizability(.contentMinSize)
         .commands {
+            CommandGroup(replacing: .appSettings) {
+                Button(L("设置…", "Settings…")) {
+                    viewModel.showSettings = true
+                }
+                .keyboardShortcut(",", modifiers: .command)
+                .disabled(viewModel.showSettings || viewModel.showHistory ||
+                          viewModel.showWirelessSheet || viewModel.activeConflict != nil)
+            }
             CommandGroup(replacing: .newItem) {
-                Button("打开安装包...") {
+                Button(L("打开安装包…", "Open Packages…")) {
                     viewModel.pickAPKFromDialog()
                 }
                 .keyboardShortcut("o", modifiers: .command)

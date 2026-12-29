@@ -10,7 +10,7 @@ dotnet run --project windows/tests/Packages/Packages.Tests.csproj -c Release
 
 | 文件 | 验证方式 |
 |---|---|
-| `Fixtures/fixture.apk` | aapt2 生成的二进制清单、紧凑资源表和自适应矢量图标。预期包名为 `dev.clickapk.fixture`，名称为「Click 测试」，版本为 4.2.0（42），最低 API 26。 |
+| `Fixtures/fixture.apk` | aapt2 生成的二进制清单、紧凑资源表和自适应矢量图标。预期包名为 `dev.clickapk.fixture`，默认名称为「Click 测试」，中文名称为「安装示例」，版本为 4.2.0（42），最低 API 26。 |
 | `Fixtures/fixture.apks` | bundletool 1.18.3 生成的多架构、多密度、多语言 APK 集合。自动测试将每个选中分包的内容与基准分包逐字节比较。 |
 | `Fixtures/fixture.xapk` | 自带独立测试应用 `dev.clickapk.obbfixture` 和两个扩展文件。自动测试核对包名、版本和解压后数据长度。在 API 26 及以上的授权测试设备上安装并打开后，测试应用会离线核对两个文件的完整内容。预期显示绿色的 OBB PASS。红色的 OBB FAIL 表示文件缺失或内容不符。 |
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using static ClickAPK.Localization;
 
 namespace ClickAPK.Packages;
 
@@ -29,7 +30,7 @@ internal static class ZipIntegrity
         return crc;
     }
 
-    private static InvalidDataException Invalid() => new InvalidDataException("压缩包目录损坏或不完整。");
+    private static InvalidDataException Invalid() => new InvalidDataException(T("压缩包目录损坏或不完整。", "The archive directory is damaged or incomplete."));
 
     private static byte[] ReadAt(Stream stream, long position, int count)
     {

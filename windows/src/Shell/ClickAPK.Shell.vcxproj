@@ -43,7 +43,7 @@
     </ClCompile>
     <Link>
       <ModuleDefinitionFile>Shell.def</ModuleDefinitionFile>
-      <AdditionalDependencies>ole32.lib;uuid.lib;windowscodecs.lib;crypt32.lib;comctl32.lib;shell32.lib;user32.lib;gdi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>ole32.lib;uuid.lib;windowscodecs.lib;crypt32.lib;comctl32.lib;shell32.lib;user32.lib;gdi32.lib;advapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <SubSystem>Windows</SubSystem>
     </Link>
   </ItemDefinitionGroup>

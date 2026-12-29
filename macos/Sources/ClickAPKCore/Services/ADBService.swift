@@ -205,7 +205,7 @@ public enum ADBService {
             timeoutSeconds: 10
         )
         if result.timedOut {
-            throw NSError(domain: "ClickAPK.ADB", code: -1, userInfo: [NSLocalizedDescriptionKey: "读取设备列表超时"])
+            throw NSError(domain: "ClickAPK.ADB", code: -1, userInfo: [NSLocalizedDescriptionKey: L("读取设备列表超时", "Timed out while looking for devices.")])
         }
 
         var devices = parseDevicesOutput(result.output)
@@ -374,17 +374,17 @@ public enum ADBService {
             commandName = "install-multiple"
             filePaths = [apk.fileURL.path] + apk.additionalSplitURLs.map(\.path)
         case .apks, .xapk:
-            onOutput?("正在解压 \(apk.kind.badgeLabel) 分包...\n")
+            onOutput?(L("正在解压 \(apk.kind.badgeLabel) 分包...\n", "Extracting \(apk.kind.badgeLabel) splits…\n"))
             do {
                 let (stagingDir, splitURLs) = try APKParser.extractSplitAPKs(from: apk.fileURL)
                 stagingDirToClean = stagingDir
                 commandName = splitURLs.count > 1 ? "install-multiple" : "install"
                 filePaths = splitURLs.map(\.path)
-                onOutput?("已提取 \(splitURLs.count) 个 APK 分包，开始推送安装...\n")
+                onOutput?(L("已提取 \(splitURLs.count) 个 APK 分包，开始推送安装...\n", "Starting installation with \(splitURLs.count) extracted APK file(s)…\n"))
             } catch {
                 return .failure(
                     kind: .generic(error.localizedDescription),
-                    summary: "解压分包失败：\(error.localizedDescription)",
+                    summary: L("解压分包失败：\(error.localizedDescription)", "Could not extract APKs. \(error.localizedDescription)"),
                     rawOutput: error.localizedDescription
                 )
             }
@@ -406,12 +406,12 @@ public enum ADBService {
                 onChunk: onOutput
             )
             if result.cancelled {
-                return .failure(kind: .cancelledByMac, summary: "已手动取消安装", rawOutput: result.output)
+                return .failure(kind: .cancelledByMac, summary: L("已手动取消安装", "Installation canceled on this Mac"), rawOutput: result.output)
             }
             if result.timedOut {
                 return .failure(
                     kind: .timedOut,
-                    summary: "安装超时（请检查手机屏幕是否有安装确认弹窗或 USB 连接）",
+                    summary: L("安装超时（请检查手机屏幕是否有安装确认弹窗或 USB 连接）", "Installation timed out. Check the USB connection and look for a prompt on the device."),
                     rawOutput: result.output
                 )
             }
@@ -419,7 +419,7 @@ public enum ADBService {
         } catch {
             return .failure(
                 kind: .generic(error.localizedDescription),
-                summary: "执行 adb 失败：\(error.localizedDescription)",
+                summary: L("执行 adb 失败：\(error.localizedDescription)", "Could not run ADB. \(error.localizedDescription)"),
                 rawOutput: error.localizedDescription
             )
         }
@@ -463,25 +463,25 @@ public enum ADBService {
     ) async -> Result<String, UninstallSafetyError> {
         let trimmedPkg = packageName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedPkg.isEmpty else {
-            return .failure(UninstallSafetyError("无法解析 APK 包名，为防止误删已中止卸载"))
+            return .failure(UninstallSafetyError(L("无法解析 APK 包名，为防止误删已中止卸载", "Uninstall stopped because the package name could not be verified.")))
         }
 
         // 1. Check APK file integrity
         if let expected = expectedStamp {
             guard let current = FileStamp.capture(for: sourceFileURL), current == expected else {
-                return .failure(UninstallSafetyError("安装包文件已被修改或移动，未执行卸载"))
+                return .failure(UninstallSafetyError(L("安装包文件已被修改或移动，未执行卸载", "Uninstall stopped because the package file was changed or moved.")))
             }
         } else if !FileManager.default.fileExists(atPath: sourceFileURL.path) {
-            return .failure(UninstallSafetyError("安装包文件已不存在，未执行卸载"))
+            return .failure(UninstallSafetyError(L("安装包文件已不存在，未执行卸载", "Uninstall stopped because the package file no longer exists.")))
         }
 
         // 2. Check device is still online with same transport_id
         guard let currentDevices = try? await listDevices(adbPath: adbPath, enrichDetails: false),
               let liveDevice = currentDevices.first(where: { $0.serial == device.serial && $0.state.isReady }) else {
-            return .failure(UninstallSafetyError("设备已断开或未授权，未执行卸载"))
+            return .failure(UninstallSafetyError(L("设备已断开或未授权，未执行卸载", "Uninstall stopped because the device is disconnected or unauthorized.")))
         }
         if let oldTransport = device.transportId, let newTransport = liveDevice.transportId, oldTransport != newTransport {
-            return .failure(UninstallSafetyError("检测到设备连接会话已变更，为防止误删已中止卸载"))
+            return .failure(UninstallSafetyError(L("检测到设备连接会话已变更，为防止误删已中止卸载", "Uninstall stopped because the device connection changed.")))
         }
 
         // 3. Get foreground Android user
@@ -490,12 +490,12 @@ public enum ADBService {
             arguments: ["-s", device.serial, "shell", "am", "get-current-user"],
             timeoutSeconds: 10
         ), userRes.exitCode == 0, !userRes.timedOut else {
-            return .failure(UninstallSafetyError("无法核实当前 Android 用户，未执行卸载"))
+            return .failure(UninstallSafetyError(L("无法核实当前 Android 用户，未执行卸载", "Uninstall stopped because the current Android user could not be verified.")))
         }
 
         let userStr = userRes.output.trimmingCharacters(in: .whitespacesAndNewlines)
         guard UInt32(userStr) != nil else {
-            return .failure(UninstallSafetyError("无法解析 Android 用户编号（\(userStr)），未执行卸载"))
+            return .failure(UninstallSafetyError(L("无法解析 Android 用户编号（\(userStr)），未执行卸载", "Uninstall stopped because the Android user ID (\(userStr)) is invalid.")))
         }
 
         // 4. Confirm exact third-party package exists for this user (never touch system apps!)
@@ -504,7 +504,7 @@ public enum ADBService {
             arguments: ["-s", device.serial, "shell", "pm", "list", "packages", "-3", "--user", userStr, trimmedPkg],
             timeoutSeconds: 15
         ), listRes.exitCode == 0, !listRes.timedOut else {
-            return .failure(UninstallSafetyError("无法查询设备已安装的第三方应用，未执行卸载"))
+            return .failure(UninstallSafetyError(L("无法查询设备已安装的第三方应用，未执行卸载", "Uninstall stopped because the list of third-party apps is unavailable.")))
         }
 
         let expectedLine = "package:\(trimmedPkg)"
@@ -513,7 +513,7 @@ public enum ADBService {
             .contains { $0.trimmingCharacters(in: .whitespaces) == expectedLine }
 
         guard existsForUser else {
-            return .failure(UninstallSafetyError("当前用户（User \(userStr)）下未找到同包名的第三方应用（可能是系统预装应用或属于工作资料），已阻止卸载"))
+            return .failure(UninstallSafetyError(L("当前用户（User \(userStr)）下未找到同包名的第三方应用（可能是系统预装应用或属于工作资料），已阻止卸载", "Uninstall blocked. No third-party app with that package name was found for Android user \(userStr). It may be a system app or belong to a work profile.")))
         }
 
         return .success(userStr)
@@ -533,10 +533,10 @@ public enum ADBService {
                 registryKey: "install:\(deviceSerial)"
             )
             if result.timedOut {
-                return (false, "卸载超时")
+                return (false, L("卸载超时", "Uninstall timed out"))
             }
             if result.cancelled {
-                return (false, "已取消")
+                return (false, L("已取消", "Canceled"))
             }
             let ok = result.exitCode == 0
                 && result.output.localizedCaseInsensitiveContains("Success")
@@ -571,7 +571,7 @@ public enum ADBService {
                     arguments: ["-s", serial, "shell", "am", "start", "-n", component],
                     timeoutSeconds: 8
                 ), start.exitCode == 0, !start.output.contains("Error:") {
-                    return (true, "已启动 \(component)")
+                    return (true, L("已启动 \(component)", "Launched \(component)"))
                 }
             }
         }
@@ -582,10 +582,10 @@ public enum ADBService {
             arguments: ["-s", serial, "shell", "monkey", "-p", packageName, "-c", "android.intent.category.LAUNCHER", "1"],
             timeoutSeconds: 10
         ), monkey.exitCode == 0, !monkey.output.contains("No activities found") {
-            return (true, "已启动应用")
+            return (true, L("已启动应用", "App launched"))
         }
 
-        return (false, "该应用没有可启动的桌面入口 Activity")
+        return (false, L("该应用没有可启动的桌面入口 Activity", "This app has no launcher activity."))
     }
 
     public static func openAppSettings(
@@ -620,13 +620,13 @@ public enum ADBService {
 
     public static func connectWireless(adbPath: String, address: String) async -> (success: Bool, message: String) {
         let normalized = normalizeWirelessAddress(address)
-        guard !normalized.isEmpty else { return (false, "请输入有效的 IP:端口") }
+        guard !normalized.isEmpty else { return (false, L("请输入有效的 IP:端口", "Enter a valid IP address and port.")) }
         do {
             let res = try await runProcess(executable: adbPath, arguments: ["connect", normalized], timeoutSeconds: 12)
-            if res.timedOut { return (false, "连接超时，请确认设备与电脑在同一局域网且已开启无线调试") }
+            if res.timedOut { return (false, L("连接超时，请确认设备与电脑在同一局域网且已开启无线调试", "Connection timed out. Check that both devices are on the same network and wireless debugging is on.")) }
             let text = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
             let ok = text.localizedCaseInsensitiveContains("connected to") && !text.localizedCaseInsensitiveContains("cannot connect")
-            return (ok, text.isEmpty ? (ok ? "已连接 \(normalized)" : "连接失败") : text)
+            return (ok, text.isEmpty ? (ok ? L("已连接 \(normalized)", "Connected to \(normalized)") : L("连接失败", "Connection failed")) : text)
         } catch {
             return (false, error.localizedDescription)
         }
@@ -634,11 +634,11 @@ public enum ADBService {
 
     public static func disconnectWireless(adbPath: String, address: String) async -> (success: Bool, message: String) {
         let normalized = normalizeWirelessAddress(address)
-        guard !normalized.isEmpty else { return (false, "地址为空") }
+        guard !normalized.isEmpty else { return (false, L("地址为空", "Enter a device address.")) }
         do {
             let res = try await runProcess(executable: adbPath, arguments: ["disconnect", normalized], timeoutSeconds: 8)
             let text = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
-            return (res.exitCode == 0, text.isEmpty ? "已断开" : text)
+            return (res.exitCode == 0, text.isEmpty ? L("已断开", "Disconnected") : text)
         } catch {
             return (false, error.localizedDescription)
         }
@@ -648,14 +648,14 @@ public enum ADBService {
         let addr = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let code = pairingCode.trimmingCharacters(in: .whitespacesAndNewlines)
         guard addr.contains(":"), !code.isEmpty else {
-            return (false, "请输入配对地址（IP:配对端口）和 6 位配对码")
+            return (false, L("请输入配对地址（IP:配对端口）和 6 位配对码", "Enter the IP address, pairing port and six-digit pairing code."))
         }
         do {
             let res = try await runProcess(executable: adbPath, arguments: ["pair", addr, code], timeoutSeconds: 15)
-            if res.timedOut { return (false, "配对超时，请检查手机屏幕上的配对端口与配对码") }
+            if res.timedOut { return (false, L("配对超时，请检查手机屏幕上的配对端口与配对码", "Pairing timed out. Check the pairing port and code on your device.")) }
             let text = res.output.trimmingCharacters(in: .whitespacesAndNewlines)
             let ok = text.localizedCaseInsensitiveContains("Successfully paired")
-            return (ok, text.isEmpty ? (ok ? "配对成功" : "配对失败") : text)
+            return (ok, text.isEmpty ? (ok ? L("配对成功", "Paired") : L("配对失败", "Pairing failed")) : text)
         } catch {
             return (false, error.localizedDescription)
         }
@@ -699,13 +699,13 @@ public enum ADBService {
 
             switch code {
             case "INSTALL_FAILED_TEST_ONLY":
-                return (.testOnly, "该 APK 标记为 testOnly，需开启允许测试包 (-t) 选项")
+                return (.testOnly, L("该 APK 标记为 testOnly，需开启允许测试包 (-t) 选项", "This APK is marked testOnly. Enable test packages (-t) to install it."))
             case "INSTALL_FAILED_INSUFFICIENT_STORAGE":
-                return (.insufficientStorage, "设备存储空间不足")
+                return (.insufficientStorage, L("设备存储空间不足", "Not enough storage on the device."))
             case "INSTALL_FAILED_NO_MATCHING_ABIS":
-                return (.incompatibleABI, "APK 架构 (ABI) 与当前设备不兼容")
+                return (.incompatibleABI, L("APK 架构 (ABI) 与当前设备不兼容", "This APK does not support the device’s CPU architecture (ABI)."))
             case "INSTALL_FAILED_USER_RESTRICTED", "INSTALL_CANCELED_BY_USER":
-                return (.userCancelled, "安装被设备拦截或用户取消（请检查手机上的安装确认弹窗/USB安装权限）")
+                return (.userCancelled, L("安装被设备拦截或用户取消（请检查手机上的安装确认弹窗/USB安装权限）", "Installation was blocked or canceled. Check the device prompt and USB installation permissions."))
             default:
                 break
             }
@@ -743,7 +743,7 @@ public enum ADBService {
         if let errLine = lines.last(where: { $0.localizedCaseInsensitiveContains("error:") || $0.localizedCaseInsensitiveContains("failed") }) {
             return errLine
         }
-        return lines.last ?? "安装失败（未知错误）"
+        return lines.last ?? L("安装失败（未知错误）", "Installation failed for an unknown reason.")
     }
 
     // MARK: - Process Runner with Timeout & Cancellation

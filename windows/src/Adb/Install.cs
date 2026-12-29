@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using static ClickAPK.Localization;
 
 namespace ClickAPK.Adb;
 
@@ -19,7 +20,7 @@ internal sealed class FileStamp
         _path = path;
         var file = new FileInfo(path);
         if (!file.Exists || file.Length <= 0 || !".apk".Equals(file.Extension, StringComparison.OrdinalIgnoreCase))
-            throw new AdbException("安装包不存在、为空或扩展名不匹配：" + file.Name);
+            throw new AdbException(T("安装包不存在、为空或扩展名不匹配：", "Missing, empty or invalid APK file — ") + file.Name);
         _size = file.Length;
         _modified = file.LastWriteTimeUtc;
     }
@@ -28,23 +29,24 @@ internal sealed class FileStamp
     {
         var file = new FileInfo(_path);
         if (!file.Exists || file.Length != _size || file.LastWriteTimeUtc != _modified)
-            throw new AdbException("安装文件已经更改，已停止卸载");
+            throw new AdbException(T("安装文件已经更改，已停止卸载", "The installation files changed. Uninstall stopped."));
     }
 }
 
 public sealed partial class AdbClient
 {
-    private static readonly Dictionary<string, string> Conflicts = new(StringComparer.Ordinal)
+    private static string? ConflictMessage(string code) => code switch
     {
-        ["INSTALL_FAILED_UPDATE_INCOMPATIBLE"] = "签名或更新信息不兼容",
-        ["INSTALL_FAILED_SHARED_USER_INCOMPATIBLE"] = "共享用户的签名不兼容",
-        ["INSTALL_FAILED_VERSION_DOWNGRADE"] = "设备不允许直接降级",
-        ["INSTALL_FAILED_REPLACE_COULDNT_DELETE"] = "无法直接替换旧应用",
-        ["INSTALL_FAILED_ALREADY_EXISTS"] = "设备上已存在此应用",
-        ["INSTALL_FAILED_DUPLICATE_PACKAGE"] = "应用包名重复",
-        ["INSTALL_FAILED_PERMISSION_MODEL_DOWNGRADE"] = "新旧版本的权限模型不兼容",
-        ["INSTALL_FAILED_SANDBOX_VERSION_DOWNGRADE"] = "应用沙箱版本不兼容",
-        ["INSTALL_FAILED_UID_CHANGED"] = "应用的用户标识已更改"
+        "INSTALL_FAILED_UPDATE_INCOMPATIBLE" => T("签名或更新信息不兼容", "The signature or update information is incompatible."),
+        "INSTALL_FAILED_SHARED_USER_INCOMPATIBLE" => T("共享用户的签名不兼容", "The signature is incompatible with the shared user."),
+        "INSTALL_FAILED_VERSION_DOWNGRADE" => T("设备不允许直接降级", "The device does not allow a direct downgrade."),
+        "INSTALL_FAILED_REPLACE_COULDNT_DELETE" => T("无法直接替换旧应用", "The installed app cannot be replaced directly."),
+        "INSTALL_FAILED_ALREADY_EXISTS" => T("设备上已存在此应用", "This app is already installed."),
+        "INSTALL_FAILED_DUPLICATE_PACKAGE" => T("应用包名重复", "Duplicate package name."),
+        "INSTALL_FAILED_PERMISSION_MODEL_DOWNGRADE" => T("新旧版本的权限模型不兼容", "The permission models of the two versions are incompatible."),
+        "INSTALL_FAILED_SANDBOX_VERSION_DOWNGRADE" => T("应用沙箱版本不兼容", "The app sandbox versions are incompatible."),
+        "INSTALL_FAILED_UID_CHANGED" => T("应用的用户标识已更改", "The app’s user ID has changed."),
+        _ => null
     };
 
     // A name such as "INSTALL_FAILED_VERSION_DOWNGRADE.apk" cannot authorize
@@ -60,15 +62,15 @@ public sealed partial class AdbClient
             result.Success = response.ExitCode == 0 && !output.Contains("Failure [") &&
                              Regex.IsMatch(output, @"(?m)^Success[ \t]*\r?$");
             result.Disconnected = !result.Success && Lost(output);
-            result.Message = result.Success ? "安装成功" : result.Disconnected ? "设备断开或未授权" :
-                output.Length == 0 ? "未收到安装成功的确认" : output.Split('\n').Last().Trim();
+            result.Message = result.Success ? T("安装成功", "Installed") : result.Disconnected ? T("设备断开或未授权", "Device disconnected or unauthorized") :
+                output.Length == 0 ? T("未收到安装成功的确认", "Could not confirm installation.") : output.Split('\n').Last().Trim();
             return result;
         }
 
         var failure = failures[failures.Count - 1];
         result.Code = failure.Groups["code"].Value;
         string reason = failure.Groups["reason"].Value.Trim();
-        if (Conflicts.TryGetValue(result.Code, out string? conflict))
+        if (ConflictMessage(result.Code) is string conflict)
         {
             result.Conflict = failures.Count == 1;
             result.Message = conflict;
@@ -79,13 +81,13 @@ public sealed partial class AdbClient
         }
         else result.Message = result.Code switch
         {
-            "INSTALL_FAILED_TEST_ONLY" => "设备不接受此测试安装包",
-            "INSTALL_FAILED_INSUFFICIENT_STORAGE" => "设备空间不足",
-            "INSTALL_FAILED_NO_MATCHING_ABIS" => "安装包与设备的处理器架构不兼容",
-            "INSTALL_FAILED_OLDER_SDK" => "设备的 Android 版本过低",
-            "INSTALL_FAILED_MISSING_SPLIT" => "缺少必要的 APK 分包",
-            "INSTALL_FAILED_INVALID_APK" => "安装包格式无效",
-            "INSTALL_FAILED_USER_RESTRICTED" or "INSTALL_CANCELED_BY_USER" => "设备拒绝安装，请检查手机上的确认弹窗与 USB 安装权限",
+            "INSTALL_FAILED_TEST_ONLY" => T("设备不接受此测试安装包", "The device rejected this test package."),
+            "INSTALL_FAILED_INSUFFICIENT_STORAGE" => T("设备空间不足", "Not enough storage on the device."),
+            "INSTALL_FAILED_NO_MATCHING_ABIS" => T("安装包与设备的处理器架构不兼容", "This package does not support the device’s CPU architecture."),
+            "INSTALL_FAILED_OLDER_SDK" => T("设备的 Android 版本过低", "This package requires a newer version of Android."),
+            "INSTALL_FAILED_MISSING_SPLIT" => T("缺少必要的 APK 分包", "A required split APK is missing."),
+            "INSTALL_FAILED_INVALID_APK" => T("安装包格式无效", "Invalid package format."),
+            "INSTALL_FAILED_USER_RESTRICTED" or "INSTALL_CANCELED_BY_USER" => T("设备拒绝安装，请检查手机上的确认弹窗与 USB 安装权限", "The device blocked installation. Check the phone for prompts and USB installation permissions."),
             _ => reason.Length == 0 ? result.Code : reason
         };
         return result;
@@ -95,7 +97,7 @@ public sealed partial class AdbClient
     {
         var target = device.Copy();
         var files = apks.Select(Path.GetFullPath).ToArray();
-        if (files.Length == 0) throw new AdbException("没有可安装的 APK");
+        if (files.Length == 0) throw new AdbException(T("没有可安装的 APK", "No APKs to install."));
         var stamps = files.Select(f => new FileStamp(f)).ToArray();
         await VerifyDeviceAsync(target, ct).ConfigureAwait(false);
         string user = await UserAsync(target, ct).ConfigureAwait(false);
@@ -120,14 +122,14 @@ public sealed partial class AdbClient
         CancellationToken ct)
     {
         foreach (var file in stamps) file.Verify();
-        if (!ValidTransport(target.TransportId)) throw new AdbException("无法识别连接会话，已停止卸载");
+        if (!ValidTransport(target.TransportId)) throw new AdbException(T("无法识别连接会话，已停止卸载", "Could not verify the device session. Uninstall stopped."));
         await VerifyDeviceAsync(target, ct).ConfigureAwait(false);
         if (await UserAsync(target, ct).ConfigureAwait(false) != user)
-            throw new AdbException("当前 Android 用户已变更，已停止卸载");
+            throw new AdbException(T("当前 Android 用户已变更，已停止卸载", "The active Android user changed. Uninstall stopped."));
         var packages = Required(await Shell(target, ct, "pm", "list", "packages", "-3", "--user", user, package)
-            .ConfigureAwait(false), "核实第三方应用");
+            .ConfigureAwait(false), T("核实第三方应用", "verify the third-party app"));
         if (!packages.Split('\n').Any(line => line.Trim() == "package:" + package))
-            throw new AdbException("当前用户下未找到同包名第三方应用，已停止卸载");
+            throw new AdbException(T("当前用户下未找到同包名第三方应用，已停止卸载", "No matching third-party app was found for this user. Uninstall stopped."));
     }
 
     public async Task<UninstallCheck> VerifyAsync(Device device, string package, InstallResult conflict, CancellationToken ct)
@@ -136,7 +138,7 @@ public sealed partial class AdbClient
         if (conflict.Success || !conflict.Conflict || conflict.Device == null ||
             conflict.Device.Serial != device.Serial || conflict.Device.TransportId != device.TransportId ||
             conflict.HasMismatchedPackages || (conflict.ConflictPackage.Length > 0 && conflict.ConflictPackage != package))
-            throw new AdbException("安装冲突与目标应用或设备不匹配，已停止卸载");
+            throw new AdbException(T("安装冲突与目标应用或设备不匹配，已停止卸载", "The conflict does not match the target app or device. Uninstall stopped."));
         await EnsureThirdPartyAsync(conflict.Device, package, conflict.User, conflict.Stamps, ct).ConfigureAwait(false);
         return new UninstallCheck(conflict, package);
     }
@@ -146,9 +148,9 @@ public sealed partial class AdbClient
     public async Task<InstallResult> ReinstallAsync(UninstallCheck check, string[] apks,
         Action validateSnapshot, CancellationToken ct)
     {
-        if (Interlocked.Exchange(ref check.Consumed, 1) != 0) throw new AdbException("卸载确认已使用");
+        if (Interlocked.Exchange(ref check.Consumed, 1) != 0) throw new AdbException(T("卸载确认已使用", "Uninstall confirmation already used."));
         if (!check.Apks.SequenceEqual(apks.Select(Path.GetFullPath), StringComparer.Ordinal))
-            throw new AdbException("安装包清单已变更，已停止卸载");
+            throw new AdbException(T("安装包清单已变更，已停止卸载", "The list of installation files changed. Uninstall stopped."));
 
         var target = check.Target;
         var leases = new List<FileStream>();
@@ -173,23 +175,23 @@ public sealed partial class AdbClient
             }
             catch (AdbException e)
             {
-                throw new AdbException("无法确认旧版是否已卸载，请核对设备。" + e.Message, e.Disconnected, e);
+                throw new AdbException(T("无法确认旧版是否已卸载，请核对设备。", "Could not confirm removal of the previous version. Check the device. ") + e.Message, e.Disconnected, e);
             }
             if (removed.ExitCode != 0 || removed.Output != "Success")
-                throw new AdbException("卸载未确认成功，已停止重装：" + removed.Combined, Lost(removed.Combined));
+                throw new AdbException(T("卸载未确认成功，已停止重装：", "Reinstall stopped because uninstall was not confirmed. ") + removed.Combined, Lost(removed.Combined));
             try
             {
                 await VerifyDeviceAsync(target, ct).ConfigureAwait(false);
                 if (await UserAsync(target, ct).ConfigureAwait(false) != check.User)
-                    throw new AdbException("Android 用户已变更");
+                    throw new AdbException(T("Android 用户已变更", "The Android user changed."));
                 var result = await InstallForAsync(target, check.Apks, check.User, ct).ConfigureAwait(false);
                 if (!result.Success) throw new AdbException(result.Message, result.Disconnected);
                 return result;
             }
             catch (Exception ex)
             {
-                string why = ex is OperationCanceledException ? "操作取消" : ex.Message;
-                throw new AdbException("旧版已卸载，新版安装失败：" + why, (ex as AdbException)?.Disconnected == true, ex)
+                string why = ex is OperationCanceledException ? T("操作取消", "Operation cancelled.") : ex.Message;
+                throw new AdbException(T("旧版已卸载，新版安装失败：", "The previous version was removed, but the new installation failed. ") + why, (ex as AdbException)?.Disconnected == true, ex)
                     { Uninstalled = true };
             }
         }

@@ -9,6 +9,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using static ClickAPK.Localization;
 
 namespace ClickAPK.Desktop;
 
@@ -25,6 +26,8 @@ static class Program
     {
         try
         {
+            var settings = Settings.Load();
+            settings.ApplyLanguage();
             string[] files = args.Select(Path.GetFullPath).ToArray();
             using var instance = new Mutex(true,@"Local\ClickAPK."+Mode+".v1",out bool first);
             if (!first)
@@ -39,7 +42,7 @@ static class Program
                 return 0;
             }
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-            var window = new MainWindow(files);
+            var window = new MainWindow(files, settings);
             // The first launch enqueues its own arguments before consuming IPC.
             void StartListener(object sender, RoutedEventArgs e)
             {
@@ -51,7 +54,8 @@ static class Program
         }
         catch (Exception e)
         {
-            MessageBox.Show("无法启动或转交文件，请重新打开 ClickAPK。\n" + e.Message,
+            MessageBox.Show(T("无法启动或转交文件，请重新打开 ClickAPK。",
+                "Could not start ClickAPK or pass files to it. Please reopen the app.") + "\n" + e.Message,
                 "ClickAPK",MessageBoxButton.OK,MessageBoxImage.Error);
             return 1;
         }

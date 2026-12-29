@@ -12,5 +12,5 @@ fi
 "$cxx" -std=c++17 -O2 -Wall -Wextra -Werror -shared -static -s \
   "$src/Shell.cpp" "$src/Preview.cpp" "$src/Inspector.cpp" "$src/Shell.def" \
   -Wl,--dynamicbase,--nxcompat,--high-entropy-va \
-  -lole32 -luuid -lwindowscodecs -lcrypt32 -lcomctl32 -lshell32 -lgdi32 -luser32 \
+  -lole32 -luuid -lwindowscodecs -lcrypt32 -lcomctl32 -lshell32 -lgdi32 -luser32 -ladvapi32 \
   -o "$out/ClickAPK.Shell.dll"

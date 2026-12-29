@@ -7,6 +7,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using static ClickAPK.Localization;
 
 namespace ClickAPK.Adb;
 
@@ -17,7 +18,7 @@ public sealed partial class AdbClient
     public AdbClient(string exePath)
     {
         string path = NormalizeExe(exePath);
-        if (path.Length == 0) throw new AdbException("找不到 adb.exe，请在设置中指定 Android SDK 的 platform-tools 目录");
+        if (path.Length == 0) throw new AdbException(T("找不到 adb.exe，请在设置中指定 Android SDK 的 platform-tools 目录", "Could not find adb.exe. Choose the Android SDK platform-tools folder in Settings."));
         _runner = new AdbRunner(path);
     }
 
@@ -91,7 +92,8 @@ public sealed partial class AdbClient
     {
         if (response.ExitCode == 0) return response.Output;
         string message = response.Combined;
-        throw new AdbException(action + "失败" + (message.Length == 0 ? "" : "：" + message), Lost(message));
+        string error = T(action + "失败", "Could not " + action + ".");
+        throw new AdbException(message.Length == 0 ? error : error + T("：", " ") + message, Lost(message));
     }
 
     private static bool ValidTransport(string? id) =>
@@ -99,7 +101,7 @@ public sealed partial class AdbClient
 
     private static string[] Target(Device device, params string[] args)
     {
-        if (!device.Ready || string.IsNullOrWhiteSpace(device.Serial)) throw new AdbException("目标设备未就绪", true);
+        if (!device.Ready || string.IsNullOrWhiteSpace(device.Serial)) throw new AdbException(T("目标设备未就绪", "The target device is not ready."), true);
         // Transport IDs bind operations to this exact connection. An older adb
         // with no ID can do ordinary work but may not authorize an uninstall.
         string[] target = ValidTransport(device.TransportId)
@@ -115,7 +117,7 @@ public sealed partial class AdbClient
         // This value is untrusted manifest input and is sent to Android's shell.
         if (string.IsNullOrEmpty(package) || package.Length > 255 ||
             !Regex.IsMatch(package, @"\A[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+\z"))
-            throw new AdbException("无法核实应用包名");
+            throw new AdbException(T("无法核实应用包名", "Could not verify the app’s package name."));
     }
 
     internal static Device[] ParseDevices(string output)
@@ -143,8 +145,8 @@ public sealed partial class AdbClient
 
     public async Task<Device[]> ListAsync(CancellationToken ct)
     {
-        string output = Required(await _runner.RunAsync(new[] { "devices", "-l" }, 15, ct).ConfigureAwait(false), "读取设备列表");
-        if (!output.Contains("List of devices attached")) throw new AdbException("ADB 返回的设备列表格式异常");
+        string output = Required(await _runner.RunAsync(new[] { "devices", "-l" }, 15, ct).ConfigureAwait(false), T("读取设备列表", "list devices"));
+        if (!output.Contains("List of devices attached")) throw new AdbException(T("ADB 返回的设备列表格式异常", "ADB returned an invalid device list."));
         return ParseDevices(output);
     }
 
@@ -153,20 +155,20 @@ public sealed partial class AdbClient
         var list = await ListAsync(ct).ConfigureAwait(false);
         var matches = list.Where(x => x.Serial == target.Serial && x.Ready).ToArray();
         if (matches.Length != 1 || matches[0].TransportId != target.TransportId)
-            throw new AdbException("设备离线、未授权或连接已变更，请重新确认目标", true);
+            throw new AdbException(T("设备离线、未授权或连接已变更，请重新确认目标", "The device went offline, lost authorization or changed connections. Confirm the target again."), true);
     }
 
     private async Task<string> UserAsync(Device device, CancellationToken ct)
     {
-        string user = Required(await Shell(device, ct, "am", "get-current-user").ConfigureAwait(false), "读取当前 Android 用户");
+        string user = Required(await Shell(device, ct, "am", "get-current-user").ConfigureAwait(false), T("读取当前 Android 用户", "identify the current Android user"));
         if (!uint.TryParse(user, NumberStyles.None, CultureInfo.InvariantCulture, out _))
-            throw new AdbException("无法核实当前 Android 用户");
+            throw new AdbException(T("无法核实当前 Android 用户", "Could not verify the current Android user."));
         return user;
     }
 
     public async Task<DeviceSpec> GetSpecAsync(Device device, CancellationToken ct)
     {
-        string props = Required(await Shell(device, ct, "getprop").ConfigureAwait(false), "读取设备规格");
+        string props = Required(await Shell(device, ct, "getprop").ConfigureAwait(false), T("读取设备规格", "get the device specifications"));
         var properties = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (string line in props.Split('\n'))
         {
@@ -210,13 +212,13 @@ public sealed partial class AdbClient
         }
         else
         {
-            string list = Required(await Shell(device, ct, "pm", "list", "packages", "--user", user, package).ConfigureAwait(false), "查找已安装应用");
+            string list = Required(await Shell(device, ct, "pm", "list", "packages", "--user", user, package).ConfigureAwait(false), T("查找已安装应用", "find the installed app"));
             if (!HasPackage(list, package)) return null;
         }
-        string details = Required(await Shell(device, ct, "dumpsys", "package", package).ConfigureAwait(false), "读取版本");
+        string details = Required(await Shell(device, ct, "dumpsys", "package", package).ConfigureAwait(false), T("读取版本", "read the installed version"));
         Match code = Regex.Match(details, @"(?m)^\s*versionCode=(\d+)\b");
         if (!code.Success || !long.TryParse(code.Groups[1].Value, out long result))
-            throw new AdbException("无法确定设备上的版本");
+            throw new AdbException(T("无法确定设备上的版本", "Could not determine the installed version."));
         return result;
     }
 
@@ -229,25 +231,25 @@ public sealed partial class AdbClient
         string user = await UserAsync(device, ct).ConfigureAwait(false);
         if (expectedUser != null)
         {
-            if (user != expectedUser) throw new AdbException("Android 用户已变更，已停止启动");
+            if (user != expectedUser) throw new AdbException(T("Android 用户已变更，已停止启动", "The Android user changed. Launch cancelled."));
             await VerifyDeviceAsync(device, ct).ConfigureAwait(false);
         }
         string output = Required(await Shell(device, ct, "am", "start", "--user", user, "-a", "android.intent.action.MAIN",
-            "-c", "android.intent.category.LAUNCHER", "-p", package).ConfigureAwait(false), "启动应用");
-        if (Regex.IsMatch(output, @"(?im)^(Error|Exception|SecurityException)")) throw new AdbException("启动失败：" + output);
-        return "已启动 " + package;
+            "-c", "android.intent.category.LAUNCHER", "-p", package).ConfigureAwait(false), T("启动应用", "launch the app"));
+        if (Regex.IsMatch(output, @"(?im)^(Error|Exception|SecurityException)")) throw new AdbException(T("启动失败：", "Launch failed. ") + output);
+        return T("已启动 ", "Launched ") + package;
     }
 
     internal static string Endpoint(string address, bool requirePort)
     {
         string raw = address?.Trim() ?? "";
         var match = Regex.Match(raw, @"\A(\[[0-9a-fA-F:.]+\]|[a-zA-Z0-9][a-zA-Z0-9.\-]*)(?::([0-9]{1,5}))?\z");
-        if (!match.Success || (requirePort && !match.Groups[2].Success)) throw new AdbException("请输入设备地址和端口，例如 192.168.1.10:5555");
+        if (!match.Success || (requirePort && !match.Groups[2].Success)) throw new AdbException(T("请输入设备地址和端口，例如 192.168.1.10:5555", "Enter the device address and port, e.g. 192.168.1.10:5555."));
         string host = match.Groups[1].Value;
         if (host.StartsWith("[", StringComparison.Ordinal) && !IPAddress.TryParse(host.Trim('[', ']'), out _))
-            throw new AdbException("IPv6 地址无效");
+            throw new AdbException(T("IPv6 地址无效", "Invalid IPv6 address."));
         string port = match.Groups[2].Success ? match.Groups[2].Value : "5555";
-        if (!ushort.TryParse(port, out ushort n) || n == 0) throw new AdbException("端口须为 1 到 65535");
+        if (!ushort.TryParse(port, out ushort n) || n == 0) throw new AdbException(T("端口须为 1 到 65535", "The port must be between 1 and 65535."));
         return host + ":" + n.ToString(CultureInfo.InvariantCulture);
     }
 
@@ -255,11 +257,12 @@ public sealed partial class AdbClient
     {
         string endpoint = Endpoint(address, true);
         code = code?.Trim() ?? "";
-        if (!Regex.IsMatch(code, @"\A[0-9]{6}\z")) throw new AdbException("请输入手机上的六位配对码");
+        if (!Regex.IsMatch(code, @"\A[0-9]{6}\z")) throw new AdbException(T("请输入手机上的六位配对码", "Enter the six-digit pairing code from the phone."));
         var r = await _runner.RunAsync(new[] { "pair", endpoint }, 30, ct, input: code).ConfigureAwait(false);
         if (r.ExitCode != 0 || r.Combined.IndexOf("Successfully paired", StringComparison.OrdinalIgnoreCase) < 0)
-            throw new AdbException("配对失败，请检查配对端口和配对码，或更新 ADB 后重试");
-        return "已配对 " + endpoint + "，请使用无线调试页面上的连接端口";
+            throw new AdbException(T("配对失败，请检查配对端口和配对码，或更新 ADB 后重试", "Pairing failed. Check the pairing port and code, or update ADB and try again."));
+        return T($"已配对 {endpoint}，请使用无线调试页面上的连接端口",
+            $"Paired with {endpoint}. Use the connection port shown on the Wireless debugging screen.");
     }
 
     public async Task<string> ConnectAsync(string address, CancellationToken ct)
@@ -267,7 +270,7 @@ public sealed partial class AdbClient
         string endpoint = Endpoint(address, false);
         var r = await _runner.RunAsync(new[] { "connect", endpoint }, 20, ct).ConfigureAwait(false);
         if (r.ExitCode != 0 || !Regex.IsMatch(r.Combined, @"(?im)^(already )?connected to\s+"))
-            throw new AdbException("连接失败，请检查无线调试端口和网络。" + r.Combined);
-        return "已连接 " + endpoint;
+            throw new AdbException(T("连接失败，请检查无线调试端口和网络。", "Connection failed. Check the wireless debugging port and network. ") + r.Combined);
+        return T("已连接 ", "Connected to ") + endpoint;
     }
 }

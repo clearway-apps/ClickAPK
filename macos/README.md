@@ -4,6 +4,8 @@
 
 macOS 版使用 SwiftUI，支持 macOS 13 及以上版本。构建需要 Xcode 命令行工具、macOS SDK 和 Swift 5.9 或更高版本。请保留上层仓库的 [LICENSE](../LICENSE) 和 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)，打包时会将它们复制到应用的 `Contents/Resources/licenses/`。
 
+在「设置 → 语言」中可选择「跟随系统」、简体中文或 English。访达的「快速查看」扩展只读取独立的语言偏好，重新预览文件时使用新语言。若 APK 提供对应语言的应用名称，预览会优先显示该名称。ADB 的原始输出保留原文。
+
 ## 测试与本地构建
 
 以下命令都在 `macos/` 目录运行。从仓库根目录开始时，先执行 `cd macos`。测试会读取两端共用的 [APK、APKS 和 XAPK 样例](../windows/tests/Packages/Fixtures/)，请保留仓库目录结构。运行这些测试无需安装 Windows 工具链或连接手机。

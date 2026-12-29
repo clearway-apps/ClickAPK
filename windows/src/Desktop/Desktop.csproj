@@ -16,6 +16,7 @@
     <Product>ClickAPK</Product>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/Localization.cs" Link="Localization.cs" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Runtime.Serialization" />

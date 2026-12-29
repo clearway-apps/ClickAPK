@@ -11,6 +11,7 @@ Keep a separate local copy of this record for each Mac. Use the exact [reviewed 
 | SHA-256 of the reviewed `SHA256SUMS` | |
 | First launch and second launch | Pending |
 | Finder previews and thumbnails | Pending |
+| System language, manual switching and persistence | Pending |
 | ADB source and hardware tests | Pending |
 | Batch targets after disconnect, manual selection and retry | Pending |
 | Update and settings migration | Pending |
@@ -19,7 +20,8 @@ Keep a separate local copy of this record for each Mac. Use the exact [reviewed 
 
 1. On a clean test Mac without the author's certificates, Android SDK or system ADB, download the matching candidate in a browser. Compare the manifest digest to the review record and run `shasum -a 256 -c SHA256SUMS` in the folder containing both images. Stop on any mismatch.
 2. Drag the app to Applications on that test Mac and eject the DMG. Record any macOS prompt on first launch. Relaunch once. Follow [Apple's guidance](https://support.apple.com/en-us/102445) and leave system protections enabled.
-3. In Finder select each [shared fixture](../windows/tests/Packages/Fixtures/) and press Space. Confirm the following fields and check the thumbnail. Do not double-click. Record whether either extension needed enabling in System Settings. Previewing must work offline without starting an install.
+3. Check that **Settings → Language** defaults to **Follow System**. Expect Simplified Chinese for Chinese system languages and English otherwise. Switch to each language, check the main window and settings, then close and reopen Quick Look on a package. Confirm the fields match the selected language. Quit and relaunch to check persistence. Switch back to Follow System.
+4. In Finder select each [shared fixture](../windows/tests/Packages/Fixtures/) and press Space. Confirm the following fields and check the thumbnail. For `fixture.apk` expect “安装示例” in Chinese and the APK's default name “Click 测试” in English. Do not double-click. Record whether either extension needed enabling in System Settings. Previewing must work offline without starting an install.
 
 | Sample | Package | Version name (code) | APK count | Thumbnail |
 | --- | --- | --- | --- | --- |

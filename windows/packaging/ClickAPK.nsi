@@ -32,24 +32,59 @@ VIAddVersionKey "FileDescription" "ClickAPK Windows x64"
 VIAddVersionKey "LegalCopyright" "© 2026 Clearway"
 
 Var AppDir
-!define MUI_WELCOMEPAGE_TEXT "安装 ClickAPK ${VER}（x64）到当前用户的应用目录，同时添加 APK 图标与预览功能。$\r$\n$\r$\n保留现有默认应用。安装后可在 Windows 的「默认应用」中选择由 ClickAPK 打开 .apk、.apks 和 .xapk。"
+!define MUI_WELCOMEPAGE_TEXT "$(Welcome)"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$AppDir\ClickAPK.exe"
 !define MUI_FINISHPAGE_RUN_NOTCHECKED
-!define MUI_FINISHPAGE_TEXT "要双击安装，请在 Windows 设置的「默认应用」中为所需文件类型选择 ClickAPK。$\r$\n$\r$\n资源管理器若仍使用旧图标，可在下次登录后查看。"
+!define MUI_FINISHPAGE_TEXT "$(Finish)"
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_UNPAGE_FINISH
+!insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "SimpChinese"
+
+LangString Welcome ${LANG_ENGLISH} "Install ClickAPK ${VER} (x64) for this user and enable app icons and previews in File Explorer.$\r$\n$\r$\nYour default apps will stay the same. After setup, choose ClickAPK for .apk, .apks and .xapk files in Windows Default apps."
+LangString Welcome ${LANG_SIMPCHINESE} "安装 ClickAPK ${VER}（x64）到当前用户的应用目录，同时添加 APK 图标与预览功能。$\r$\n$\r$\n保留现有默认应用。安装后可在 Windows 的「默认应用」中选择由 ClickAPK 打开 .apk、.apks 和 .xapk。"
+LangString Finish ${LANG_ENGLISH} "To install by double-clicking, choose ClickAPK for each file type in Windows Default apps.$\r$\n$\r$\nIf File Explorer still shows the old icons, check again after signing out and back in."
+LangString Finish ${LANG_SIMPCHINESE} "要双击安装，请在 Windows 设置的「默认应用」中为所需文件类型选择 ClickAPK。$\r$\n$\r$\n资源管理器若仍使用旧图标，可在下次登录后查看。"
+LangString NeedWindows ${LANG_ENGLISH} "ClickAPK requires Windows 10 or 11 (x64)."
+LangString NeedWindows ${LANG_SIMPCHINESE} "此版本需要 Windows 10 或 Windows 11 x64。"
+LangString BusySetup ${LANG_ENGLISH} "Another installation or uninstall is in progress."
+LangString BusySetup ${LANG_SIMPCHINESE} "已有安装或卸载任务在运行。"
+LangString CloseApp ${LANG_ENGLISH} "Quit ClickAPK from the taskbar or system tray and try again. Active installations will not be stopped."
+LangString CloseApp ${LANG_SIMPCHINESE} "请在任务栏或系统托盘中退出 ClickAPK，再重试。未完成的安装任务不会被强制终止。"
+LangString LegacyInstall ${LANG_ENGLISH} "Quit and uninstall ClickAndroid before installing ClickAPK. Your settings and history will be kept."
+LangString LegacyInstall ${LANG_SIMPCHINESE} "请先退出并卸载旧版 ClickAndroid，再安装 ClickAPK。旧版的本机设置和安装历史将保留。"
+LangString BusyShell ${LANG_ENGLISH} "File Explorer is still using $2. You can remove this folder after signing out."
+LangString BusyShell ${LANG_SIMPCHINESE} "资源管理器仍在使用 $2，稍后可在退出登录后清理。"
+LangString AndroidPackage ${LANG_ENGLISH} "Android app package"
+LangString AndroidPackage ${LANG_SIMPCHINESE} "Android 应用安装包"
+LangString AppDetails ${LANG_ENGLISH} "Install, preview and manage Android packages"
+LangString AppDetails ${LANG_SIMPCHINESE} "安装、预览和管理 Android 安装包"
+LangString InstallError ${LANG_ENGLISH} "Could not install ClickAPK. Check file permissions and available disk space, then try again."
+LangString InstallError ${LANG_SIMPCHINESE} "无法完成安装，请检查文件权限和可用空间后重试。"
 
 !macro Init
     SetShellVarContext current
+    ; Default to English outside Chinese Windows installations. Respect an
+    ; installed user's explicit choice during upgrades and uninstall.
+    System::Call 'kernel32::GetUserDefaultUILanguage() i.r1'
+    IntOp $1 $1 & 0x3ff
+    ReadRegStr $0 HKCU "Software\ClickAPK" "Language"
+    StrCpy $LANGUAGE ${LANG_ENGLISH}
+    ${If} $0 == "zh-Hans"
+        StrCpy $LANGUAGE ${LANG_SIMPCHINESE}
+    ${ElseIf} $0 != "en"
+    ${AndIf} $1 == 4
+        StrCpy $LANGUAGE ${LANG_SIMPCHINESE}
+    ${EndIf}
+    ClearErrors
     StrCpy $INSTDIR "${ROOTDIR}"
     ${IfNot} ${IsNativeAMD64}
     ${OrIfNot} ${AtLeastWin10}
-        MessageBox MB_ICONSTOP|MB_OK "此版本需要 Windows 10 或 Windows 11 x64。" /SD IDOK
+        MessageBox MB_ICONSTOP|MB_OK "$(NeedWindows)" /SD IDOK
         SetErrorLevel 2
         Abort
     ${EndIf}
@@ -58,7 +93,7 @@ Var AppDir
     Pop $1
     ${If} $0 == 0
     ${OrIf} $1 == 183
-        MessageBox MB_ICONSTOP|MB_OK "已有安装或卸载任务在运行。" /SD IDOK
+        MessageBox MB_ICONSTOP|MB_OK "$(BusySetup)" /SD IDOK
         SetErrorLevel 3
         Abort
     ${EndIf}
@@ -71,7 +106,7 @@ Var AppDir
     ${If} $0 != 0
     ${OrIf} $1 == 5
         System::Call 'kernel32::CloseHandle(p r0)'
-        MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "请在任务栏或系统托盘中退出 ClickAPK，再重试。未完成的安装任务不会被强制终止。" /SD IDCANCEL IDRETRY again
+        MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "$(CloseApp)" /SD IDCANCEL IDRETRY again
         SetErrorLevel 4
         Abort
     ${EndIf}
@@ -83,7 +118,7 @@ Function .onInit
     ; would unregister the new handlers if it ran after a side-by-side install.
     ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\ClickAndroid" "UninstallString"
     ${If} $0 != ""
-        MessageBox MB_ICONSTOP|MB_OK "请先退出并卸载旧版 ClickAndroid，再安装 ClickAPK。旧版的本机设置和安装历史将保留。" /SD IDOK
+        MessageBox MB_ICONSTOP|MB_OK "$(LegacyInstall)" /SD IDOK
         SetErrorLevel 6
         Abort
     ${EndIf}
@@ -115,7 +150,7 @@ FunctionEnd
                         ${IfNot} ${Errors}
                             RMDir /r "$2"
                         ${Else}
-                            DetailPrint "资源管理器仍在使用 $2，稍后可在退出登录后清理。"
+                            DetailPrint "$(BusyShell)"
                         ${EndIf}
                     ${EndIf}
                 ${EndIf}
@@ -139,7 +174,7 @@ FunctionEnd
     WriteRegStr HKCU "${CAPS}\FileAssociations" ".${ext}" "ClickAPK.${ext}"
     WriteRegStr HKCU "${CLS}\.${ext}\OpenWithProgids" "ClickAPK.${ext}" ""
     WriteRegStr HKCU "${CLS}\Applications\ClickAPK.exe\SupportedTypes" ".${ext}" ""
-    WriteRegStr HKCU "${CLS}\ClickAPK.${ext}" "" "Android 应用安装包 (.${ext})"
+    WriteRegStr HKCU "${CLS}\ClickAPK.${ext}" "" "$(AndroidPackage) (.${ext})"
     WriteRegStr HKCU "${CLS}\ClickAPK.${ext}\shell\open\command" "" '"$AppDir\ClickAPK.exe" "%1"'
     WriteRegStr HKCU "${CLS}\ClickAPK.${ext}\DefaultIcon" "" "%1"
     WriteRegStr HKCU "${CLS}\ClickAPK.${ext}\shellex\IconHandler" "" "${ICON_ID}"
@@ -205,7 +240,7 @@ Section "ClickAPK"
     WriteRegStr HKCU "${PREVIEWS}" "${PREVIEW_ID}" "ClickAPK APK Preview"
     WriteRegStr HKCU "Software\RegisteredApplications" "ClickAPK" "${CAPS}"
     WriteRegStr HKCU "${CAPS}" "ApplicationName" "ClickAPK"
-    WriteRegStr HKCU "${CAPS}" "ApplicationDescription" "安装、预览和管理 Android 安装包"
+    WriteRegStr HKCU "${CAPS}" "ApplicationDescription" "$(AppDetails)"
     WriteRegStr HKCU "${CAPS}" "ApplicationIcon" "$AppDir\ClickAPK.ico,0"
     WriteRegStr HKCU "${CLS}\Applications\ClickAPK.exe" "FriendlyAppName" "ClickAPK"
     WriteRegStr HKCU "${CLS}\Applications\ClickAPK.exe\shell\open\command" "" '"$AppDir\ClickAPK.exe" "%1"'
@@ -230,7 +265,7 @@ Section "ClickAPK"
     Goto done
 fail:
     SetErrorLevel 5
-    Abort "无法完成安装，请检查文件权限和可用空间后重试。"
+    Abort "$(InstallError)"
 done:
 SectionEnd
 
@@ -246,6 +281,7 @@ Section "Uninstall"
     DeleteRegValue HKCU "${PREVIEWS}" "${PREVIEW_ID}"
     DeleteRegValue HKCU "Software\RegisteredApplications" "ClickAPK"
     DeleteRegKey HKCU "${CAPS}"
+    DeleteRegValue HKCU "Software\ClickAPK" "Language"
     DeleteRegKey /ifempty HKCU "Software\ClickAPK"
     DeleteRegKey HKCU "${ARP}"
     Delete "$SMPROGRAMS\ClickAPK.lnk"

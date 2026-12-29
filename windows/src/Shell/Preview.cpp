@@ -7,6 +7,19 @@
 
 namespace ca {
 namespace {
+// Explorer runs in a separate process. The installed app mirrors only the
+// language choice here, so no installer settings or history need to be read.
+bool useChinese() {
+    wchar_t choice[16]{};
+    DWORD bytes = sizeof(choice);
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\ClickAPK", L"Language",
+                     RRF_RT_REG_SZ, nullptr, choice, &bytes) == ERROR_SUCCESS) {
+        if (wcscmp(choice, L"zh-Hans") == 0) return true;
+        if (wcscmp(choice, L"en") == 0) return false;
+    }
+    return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_CHINESE;
+}
+
 // Keep the preview host responsive while the read-only inspector processes the file.
 // Neither a worker nor a posted window message owns a pointer to the preview object.
 struct ViewData {
@@ -84,8 +97,10 @@ class Preview final : public Counted, public IPreviewHandler, public IInitialize
             if (old) SelectObject(dc, old);
             if (h) DeleteObject(h);
         };
+        const bool zh = useChinese();
         if (!data->ready.load() || !data->success) {
-            line(data->ready.load() ? L"无法预览此安装包" : L"正在读取安装包…",
+            line(data->ready.load() ? (zh ? L"无法预览此安装包" : L"Preview unavailable")
+                                    : (zh ? L"正在读取安装包…" : L"Reading package…"),
                 {pad, 0, width - pad, height}, 14, FW_NORMAL, muted, DT_CENTER);
             return;
         }
@@ -104,13 +119,13 @@ class Preview final : public Counted, public IPreviewHandler, public IInitialize
             if (image) DrawIconEx(dc, (width - edge) / 2, y, image, edge, edge, 0, nullptr, DI_NORMAL);
             y += edge + scale(8);
         }
-        line(v[0].empty() ? L"Android 应用" : v[0].c_str(), {pad, y, width-pad, y+scale(29)},
+        line(v[0].empty() ? (zh ? L"Android 应用" : L"Android app") : v[0].c_str(), {pad, y, width-pad, y+scale(29)},
              19, FW_SEMIBOLD, foreground, DT_CENTER);
         y += scale(29);
         line(v[1].c_str(), {pad, y, width-pad, y+scale(22)}, 13, FW_NORMAL, muted, DT_CENTER);
         y += scale(34);
         const int row = std::clamp((height-y-pad) / 5, scale(22), scale(36));
-        const int labelWidth = std::min(width / 2, scale(95));
+        const int labelWidth = std::min(width / 2, scale(zh ? 95 : 108));
         auto item = [&](LPCWSTR label, LPCWSTR value) {
             if (y >= height) return;
             line(label, {pad, y, pad + labelWidth, y + row}, 13, FW_NORMAL, muted, DT_LEFT);
@@ -118,13 +133,13 @@ class Preview final : public Counted, public IPreviewHandler, public IInitialize
                  14, FW_MEDIUM, foreground, DT_RIGHT);
             y += row;
         };
-        item(L"版本名", v[2].c_str());
-        item(L"版本代码", v[3].c_str());
-        item(L"最低 SDK", v[4].c_str());
-        item(L"目标 SDK", v[5].c_str());
+        item(zh ? L"版本名" : L"Version", v[2].c_str());
+        item(zh ? L"版本代码" : L"Version code", v[3].c_str());
+        item(zh ? L"最低 SDK" : L"Minimum SDK", v[4].c_str());
+        item(zh ? L"目标 SDK" : L"Target SDK", v[5].c_str());
         wchar_t size[64]{};
         StringCchPrintfW(size, 64, L"%.2f MiB", static_cast<double>(m.size) / 1048576.0);
-        item(L"文件大小", size);
+        item(zh ? L"文件大小" : L"File size", size);
     }
 
     static LRESULT CALLBACK dispatch(HWND hwnd, UINT message, WPARAM w, LPARAM l,

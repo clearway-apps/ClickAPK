@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Collections.Generic;
 using ClickAPK.Adb;
+using static ClickAPK.Localization;
 
 namespace ClickAPK.Core;
 
@@ -13,8 +14,16 @@ public sealed class Job
     public BuildSnapshot Build { get; internal set; }
     public Device Device { get; internal set; }
     public Stage State { get; internal set; }
-    public string Note { get; internal set; } = "";
-    public string Comparison { get; internal set; } = "";
+    // Resolve queue text when it is displayed. Raw command output and diagnostics
+    // are snapshots of the operation and remain unchanged on language switches.
+    internal (string Zh, string En) NoteText { get; set; } = ("", "");
+    internal (string Zh, string En) ComparisonText { get; set; } = ("", "");
+    public string Note
+    {
+        get => T(NoteText.Zh, NoteText.En);
+        internal set => NoteText = (value, value);
+    }
+    public string Comparison => T(ComparisonText.Zh, ComparisonText.En);
     public string AndroidUser { get; internal set; }
     public double Progress { get; internal set; }
     public bool Finished => State is Stage.Done or Stage.Cancelled or Stage.Failed;
@@ -22,11 +31,21 @@ public sealed class Job
     public bool NeedsConfirmation => State is Stage.Confirm or Stage.Interrupted or Stage.ResourceFailed;
     public bool Busy => !Finished && !CanCancel;
     public bool Installed => AndroidUser != null;
-    public string Status => State switch {
-        Stage.Queued => "排队中", Stage.Waiting => "等待设备", Stage.Confirm => "等待确认",
-        Stage.Running => "正在安装", Stage.Conflict => "核对冲突", Stage.Obb => "传输资源",
-        Stage.Interrupted => "安装中断", Stage.ResourceFailed => "资源未就绪",
-        Stage.Done => "安装成功", Stage.Cancelled => "已取消", _ => "安装失败"
+    public string Status => StatusFor(State);
+
+    public static string StatusFor(Stage state) => state switch
+    {
+        Stage.Queued => T("排队中", "Queued"),
+        Stage.Waiting => T("等待设备", "Waiting for device"),
+        Stage.Confirm => T("等待确认", "Awaiting confirmation"),
+        Stage.Running => T("正在安装", "Installing"),
+        Stage.Conflict => T("核对冲突", "Checking conflict"),
+        Stage.Obb => T("传输资源", "Transferring files"),
+        Stage.Interrupted => T("安装中断", "Installation interrupted"),
+        Stage.ResourceFailed => T("资源未就绪", "Files not ready"),
+        Stage.Done => T("安装成功", "Installed"),
+        Stage.Cancelled => T("已取消", "Cancelled"),
+        _ => T("安装失败", "Installation failed")
     };
 }
 
@@ -104,13 +123,15 @@ public sealed class DeviceQueue
             j.State = Stage.Confirm;
     }
 
-    public void Finish(Job job, Stage result, string reason)
+    public void Finish(Job job, Stage result, string reason) => Finish(job, result, (reason, reason));
+
+    internal void Finish(Job job, Stage result, (string Zh, string En) reason)
     {
         if (job.Finished) return;
         if (result is not (Stage.Done or Stage.Failed or Stage.Cancelled)) throw new ArgumentOutOfRangeException(nameof(result));
-        if (job.Busy && job.State != Stage.Conflict && result == Stage.Cancelled) throw new InvalidOperationException("安装中的任务无法从队列移除");
+        if (job.Busy && job.State != Stage.Conflict && result == Stage.Cancelled) throw new InvalidOperationException(T("安装中的任务无法从队列移除", "Cannot remove an installation in progress from the queue."));
         job.State = result;
-        job.Note = reason;
+        job.NoteText = reason;
         job.Build?.Dispose();
     }
 

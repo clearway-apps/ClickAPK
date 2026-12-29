@@ -11,6 +11,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using ClickAPK.Adb;
 using ClickAPK.Core;
+using static ClickAPK.Localization;
 using Forms=System.Windows.Forms;
 
 namespace ClickAPK.Desktop;
@@ -18,7 +19,7 @@ namespace ClickAPK.Desktop;
 public partial class MainWindow : Window
 {
     readonly CancellationTokenSource lifetime = new();
-    readonly Settings settings = Settings.Load();
+    readonly Settings settings;
     readonly DeviceQueue queue = new();
     readonly TargetSelection selected = new();
     readonly List<BuildSnapshot> pending = new();
@@ -27,19 +28,23 @@ public partial class MainWindow : Window
     readonly Forms.NotifyIcon tray;
     readonly InstallFlow flow;
     AdbClient adb;
-    string adbPath = "", fault = "";
+    string adbPath = "", scanError = "";
+    string Fault => scanError != "" ? scanError : adb == null
+        ? T("没有找到 ADB，请在设置中选择 adb.exe","ADB not found. Select adb.exe in Settings.")
+        : "";
     Task scanning;
     int loading;
     bool explicitExit;
     readonly Queue<(Task<BuildSnapshot[]> Capture,Device Target,bool Wait,string[] ExpectedHashes)> requests = new();
     bool HasWork => loading>0 || pending.Count>0 || queue.Active;
     bool readyScan;
-    public MainWindow(string[] files)
+    public MainWindow(string[] files, Settings settings)
     {
+        this.settings = settings;
         InitializeComponent();
         string ico = Path.Combine(Program.Folder,"ClickAPK.ico");
         Icon = AppMark.Source = new BitmapImage(new Uri(ico));
-        VersionLabel.Text = (Program.Installed?"安装版":"便携版") + "   ·   v1.0.0";
+        ApplyInterfaceLanguage();
         tray = new Forms.NotifyIcon { Icon=new System.Drawing.Icon(ico), Text="ClickAPK" };
         tray.DoubleClick += (_,_) => RestoreWindow();
         flow = new InstallFlow(queue,Render,AskAsync,Record);
@@ -55,6 +60,29 @@ public partial class MainWindow : Window
         }
         Closing += ClosingWindow;
         Closed += (_,_) => {timer.Stop(); lifetime.Cancel(); tray.Visible=false; tray.Dispose();};
+    }
+
+    void ApplyInterfaceLanguage()
+    {
+        settings.SyncExplorerLanguage();
+        Resources["SettingsTitle"] = T("设置","Settings");
+        Resources["SettingsTip"] = T("配置语言、ADB 和文件关联","Language, ADB and file associations");
+        Resources["HistoryTitle"] = T("安装历史","Install history");
+        Resources["RefreshDevices"] = T("刷新设备","Refresh devices");
+        Resources["WirelessTitle"] = T("无线连接与配对","Wireless debugging");
+        Resources["UnpinDevice"] = T("取消固定设备","Unpin device");
+        Resources["ChooseFiles"] = T("选择安装包","Choose files");
+        Resources["DropTitle"] = T("拖放安装包到此处","Drop packages here");
+        Resources["DropHelp"] = T("APK  ·  APKS  ·  XAPK     支持多选","APK  ·  APKS  ·  XAPK     Select multiple files");
+        Resources["Cancel"] = T("取消","Cancel");
+        Resources["ConfirmInstall"] = T("确认安装","Confirm install");
+        Resources["ClearFinished"] = T("清除已完成","Clear finished");
+        VersionLabel.Text = (Program.Installed ? T("安装版","Installed") : T("便携版","Portable")) + "   ·   v1.0.0";
+        // Refresh the controls in place. A language switch must never replace the queue
+        // or clear a pending selection, the active ADB session or the pinned device.
+        lastDevices = lastJobs = null;
+        if (IsLoaded) Render();
+        else StatusLine.Text = T("正在查找 ADB…","Looking for ADB…");
     }
 
     void RestoreWindow()
@@ -76,9 +104,9 @@ public partial class MainWindow : Window
         if (explicitExit || queue.OnClose==CloseAction.Exit) return;
         e.Cancel=true;
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("已固定  ·  "+queue.Pinned.DisplayName,null,(_,_)=>RestoreWindow());
-        menu.Items.Add("取消固定",null,(_,_)=>{ RestoreWindow(); Unpin(null,null); });
-        menu.Items.Add("退出",null,(_,_)=>{ explicitExit=true; Close(); });
+        menu.Items.Add(T("已固定","Pinned")+"  ·  "+queue.Pinned.DisplayName,null,(_,_)=>RestoreWindow());
+        menu.Items.Add(T("取消固定","Unpin"),null,(_,_)=>{ RestoreWindow(); Unpin(null,null); });
+        menu.Items.Add(T("退出","Quit"),null,(_,_)=>{ explicitExit=true; Close(); });
         tray.ContextMenuStrip?.Dispose();
         tray.ContextMenuStrip=menu;
         tray.Visible=true;
@@ -93,9 +121,9 @@ public partial class MainWindow : Window
         {
             adbPath=AdbClient.Resolve(custom);
             adb=string.IsNullOrEmpty(adbPath) ? null : new AdbClient(adbPath);
-            fault=adb==null ? "没有找到 ADB，请在设置中选择 adb.exe" : "";
+            scanError="";
         }
-        catch(Exception e) { adb=null; fault=e.Message; }
+        catch(Exception e) { adb=null; scanError=e.Message; }
         Render();
     }
 
@@ -115,13 +143,13 @@ public partial class MainWindow : Window
             if (adb!=client) return;
             queue.Refresh(devices);
 
-            fault="";
+            scanError="";
         }
         catch (Exception e)
         {
             if (adb!=client || lifetime.IsCancellationRequested) return;
             queue.Refresh(Array.Empty<Device>());
-            fault=e.Message;
+            scanError=e.Message;
         }
         selected.Refresh(queue);
         readyScan=true;
@@ -149,13 +177,14 @@ public partial class MainWindow : Window
                 var builds=await req.Capture;
                 if (req.ExpectedHashes!=null &&
                     !req.ExpectedHashes.SequenceEqual(builds.SelectMany(x=>x.Hashes)) &&
-                    !await AskAsync("重新安装","源文件已更改。是否安装本次读取的新版本？"))
+                    !await AskAsync(T("重新安装","Reinstall"),T("源文件已更改。是否安装本次读取的新版本？",
+                        "The source files have changed. Install the newly loaded version?")))
                 {
                     foreach(var build in builds) build.Dispose();
                     continue;
                 }
                 if (target!=null && !req.Wait && !selected.Manual && pending.Count==0 &&
-                    DeviceQueue.SameSession(target,queue.AutoTarget) && fault=="")
+                    DeviceQueue.SameSession(target,queue.AutoTarget) && Fault=="")
                     Dispatch(builds,new[]{target});
                 else pending.AddRange(builds);
             }
@@ -205,16 +234,20 @@ public partial class MainWindow : Window
     {
         var info=j.Build.Info;
         settings.History.Insert(0,new Entry { Time=DateTime.Now.ToString("yyyy-MM-dd HH:mm"),Title=j.Build.Title,
-            Target=j.Device.ToString(),Result=j.Status+(j.State==Stage.Done?"":" · "+j.Note.Split('\n')[0]),Version=info.VersionName+" ("+info.VersionCode+")",
+            Target=j.Device.ToString(),ResultStage=j.State.ToString(),Result=j.Status+(j.State==Stage.Done?"":" · "+j.Note.Split('\n')[0]),Version=info.VersionName+" ("+info.VersionCode+")",
             Sources=j.Build.Sources,Hashes=j.Build.Hashes });
         if(settings.History.Count>100) settings.History.RemoveRange(100,settings.History.Count-100);
         Save();
     }
 
-    void Save()
+    bool Save()
     {
-        try { settings.Save(); }
-        catch (Exception e) { Error("未能保存设置或历史记录。"+e.Message); }
+        try { settings.Save(); return true; }
+        catch (Exception e)
+        {
+            Error(T("未能保存设置或历史记录。","Could not save settings or history. ") + e.Message);
+            return false;
+        }
     }
 
     async Task<bool> AskAsync(string title,string text)
@@ -242,8 +275,8 @@ public partial class MainWindow : Window
 
     void OpenFiles(object sender,RoutedEventArgs e)
     {
-        var picker = new Microsoft.Win32.OpenFileDialog { Title="选择一个或多个安装包", Multiselect=true,
-            Filter="Android 安装包|*.apk;*.apks;*.xapk" };
+        var picker = new Microsoft.Win32.OpenFileDialog { Title=T("选择一个或多个安装包","Choose one or more packages"), Multiselect=true,
+            Filter=T("Android 安装包","Android packages")+"|*.apk;*.apks;*.xapk" };
         if(picker.ShowDialog(this)==true) Receive(picker.FileNames);
     }
 }

@@ -1,5 +1,8 @@
 ClickAPK 1.0.0  |  Windows 10 / 11 x64  |  本机交叉编译测试版
 
+默认跟随系统，可在「设置 → 界面语言」切换中文和英文。安装版的资源管理器预览在重新打开时使用新语言。
+To switch between English and Simplified Chinese, go to Settings → Language. The default is Follow system.
+
 1. 便携版请先完整解压到本地目录，再启动 ClickAPK.exe，保留同目录的所有依赖和 adb 文件夹。
    如已安装旧版 ClickAndroid，请先退出并卸载旧版，再安装 ClickAPK。旧版设置和历史在首次启动时读取。
    安装版将程序安装到当前用户目录，支持 APK 图标和预览。请在 Windows 默认应用设置中把需要的文件类型设为 ClickAPK。

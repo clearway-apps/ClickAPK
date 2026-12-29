@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Text;
 using ClickAPK.Adb;
@@ -23,6 +24,40 @@ static class Program
         throw new Exception("Not rejected: " + label);
     }
 
+    static void TestLanguage()
+    {
+        var original = CultureInfo.CurrentUICulture;
+        var originalDefault = CultureInfo.DefaultThreadCurrentUICulture;
+        var format = CultureInfo.CurrentCulture;
+        var system = CultureInfo.GetCultureInfo("zh-TW");
+        try
+        {
+            Check(ClickAPK.Localization.Normalize("invalid") == "system", "invalid preference follows system");
+            Check(ClickAPK.Localization.Resolve("system", CultureInfo.GetCultureInfo("ja-JP")).Name == "en-US",
+                "unsupported system language falls back to English");
+            Check(ClickAPK.Localization.Resolve("zh-Hans", CultureInfo.GetCultureInfo("en-US")).Name == "zh-CN",
+                "explicit Chinese overrides system");
+            var failure = new CommandResult(1, $"Failure [{Error}]");
+            ClickAPK.Localization.Apply("system", system);
+            var zh = AdbClient.ParseInstall(failure);
+            Check(Phone.StateLabel == "已连接" && zh.Message == "签名或更新信息不兼容",
+                "Chinese system language uses simplified Chinese");
+            ClickAPK.Localization.Apply("en", system);
+            var en = AdbClient.ParseInstall(failure);
+            Check(Phone.StateLabel == "Connected" && en.Message == "The signature or update information is incompatible.",
+                "state and conflict labels follow language changes");
+            Check(zh.Conflict && en.Conflict && zh.Code == Error && en.Code == Error && en.Output == zh.Output,
+                "language switch preserves the raw ADB failure and conflict code");
+            Check(CultureInfo.CurrentCulture == format && CultureInfo.CurrentUICulture.Name == "en-US"
+                && CultureInfo.DefaultThreadCurrentUICulture?.Name == "en-US", "only UI culture changes");
+        }
+        finally
+        {
+            CultureInfo.DefaultThreadCurrentUICulture = originalDefault;
+            CultureInfo.CurrentUICulture = original;
+        }
+    }
+
     // The process under test is this executable, with no dependency on a real
     // adb client, daemon, connected phone or an Android SDK.
     static async Task Main(string[] args)
@@ -41,6 +76,7 @@ static class Program
             error.WriteLine("模拟输出");
             return;
         }
+        TestLanguage();
         var root = Directory.CreateTempSubdirectory("clickapk-adb-");
         try
         {

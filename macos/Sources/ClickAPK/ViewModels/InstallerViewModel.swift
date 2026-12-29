@@ -54,6 +54,16 @@ final class InstallerViewModel: ObservableObject {
     @Published var isWirelessBusy: Bool = false
 
     // Persisted settings
+    @Published var language: AppLanguage = AppLanguage.preference {
+        didSet {
+            guard oldValue != language else { return }
+            AppLanguage.preference = language
+            // Discard only short-lived feedback generated in the previous language.
+            defaultHandlerStatusMessage = nil
+            if !isWirelessBusy { wirelessStatusMessage = nil }
+            toastMessage = nil
+        }
+    }
     @Published var customADBPath: String {
         didSet {
             UserDefaults.standard.set(customADBPath, forKey: Keys.customADBPath)
@@ -185,7 +195,7 @@ final class InstallerViewModel: ObservableObject {
         if hasActiveRunningTasks {
             pendingIncomingURLs = valid
             let names = valid.map(\.lastPathComponent).joined(separator: ", ")
-            showToast("当前安装完成后将自动打开：\(names)")
+            showToast(L("当前安装完成后将自动打开：\(names)", "Will open after installation: \(names)"))
             return
         }
 
@@ -259,7 +269,7 @@ final class InstallerViewModel: ObservableObject {
 
     func pickAPKFromDialog() {
         let panel = NSOpenPanel()
-        panel.title = "选择要安装的 APK / APKS / XAPK 文件（可多选分包或批量安装）"
+        panel.title = L("选择要安装的 APK / APKS / XAPK 文件（可多选分包或批量安装）", "Choose APK, APKS or XAPK files, including any matching splits")
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
@@ -280,7 +290,7 @@ final class InstallerViewModel: ObservableObject {
 
     func pickCustomADBFromDialog() {
         let panel = NSOpenPanel()
-        panel.title = "选择 adb 可执行文件"
+        panel.title = L("选择 adb 可执行文件", "Choose the adb executable")
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
@@ -501,7 +511,7 @@ final class InstallerViewModel: ObservableObject {
         guard generation == activeInstallGeneration else { return }
 
         updateTask(for: device.serial) { task in
-            task.status = .installing(detail: isRetryAfterUninstall ? "正在重新安装..." : "正在推送并安装...")
+            task.status = .installing(detail: isRetryAfterUninstall ? L("正在重新安装...", "Reinstalling…") : L("正在推送并安装...", "Transferring and installing…"))
         }
 
         let outcome = await ADBService.installPackage(
@@ -532,7 +542,7 @@ final class InstallerViewModel: ObservableObject {
 
         switch outcome {
         case .success(let output):
-            let detail = isRetryAfterUninstall ? "已卸载旧版并安装成功" : "安装成功"
+            let detail = isRetryAfterUninstall ? L("已卸载旧版并安装成功", "Reinstalled successfully") : L("安装成功", "Installed successfully")
             updateTask(for: device.serial) { task in
                 if task.rawLog.isEmpty { task.rawLog = output }
                 task.status = .succeeded(detail: detail, wasReinstall: isRetryAfterUninstall)
@@ -551,7 +561,7 @@ final class InstallerViewModel: ObservableObject {
                     if res.success {
                         await MainActor.run {
                             self.updateTask(for: device.serial) { task in
-                                task.rawLog += "\n--- 自动启动应用：\(res.message) ---\n"
+                                task.rawLog += L("\n--- 自动启动应用：\(res.message) ---\n", "\n--- Auto-launch: \(res.message) ---\n")
                             }
                         }
                     }
@@ -602,7 +612,7 @@ final class InstallerViewModel: ObservableObject {
                     )
 
                 case .failure(let safetyErr):
-                    let fullMsg = "\(summary)（\(safetyErr.message)）"
+                    let fullMsg = L("\(summary)（\(safetyErr.message)）", "\(summary) (\(safetyErr.message))")
                     updateTask(for: device.serial) { task in
                         task.status = .failed(kind: kind, message: fullMsg)
                         task.finishedAt = Date()
@@ -655,7 +665,7 @@ final class InstallerViewModel: ObservableObject {
 
     func cancelConflict(_ prompt: UninstallConflictPrompt) {
         conflictQueue.removeAll { $0.id == prompt.id }
-        let msg = "已取消：保留设备原有应用及本地数据"
+        let msg = L("已取消：保留设备原有应用及本地数据", "Canceled. The existing app and its data were kept.")
         updateTask(for: prompt.device.serial) { task in
             task.status = .failed(
                 kind: .recoverableConflict(code: prompt.code, packageName: prompt.packageName),
@@ -701,7 +711,7 @@ final class InstallerViewModel: ObservableObject {
 
         case .success(let liveUser):
             guard liveUser == prompt.androidUser else {
-                let msg = "当前 Android 用户已从 \(prompt.androidUser) 变更为 \(liveUser)，已中止卸载"
+                let msg = L("当前 Android 用户已从 \(prompt.androidUser) 变更为 \(liveUser)，已中止卸载", "Uninstall stopped. The active Android user changed from \(prompt.androidUser) to \(liveUser).")
                 updateTask(for: prompt.device.serial) { task in
                     task.status = .failed(kind: .generic(msg), message: msg)
                     task.finishedAt = Date()
@@ -714,7 +724,7 @@ final class InstallerViewModel: ObservableObject {
 
         updateTask(for: prompt.device.serial) { task in
             task.status = .uninstalling(packageName: prompt.packageName, androidUser: prompt.androidUser)
-            task.rawLog += "\n--- 正在为 User \(prompt.androidUser) 卸载旧版 (\(prompt.packageName)) ---\n"
+            task.rawLog += L("\n--- 正在为 User \(prompt.androidUser) 卸载旧版 (\(prompt.packageName)) ---\n", "\n--- Uninstalling \(prompt.packageName) for Android user \(prompt.androidUser) ---\n")
         }
 
         let uninstallResult = await ADBService.uninstallPackageForUser(
@@ -731,7 +741,8 @@ final class InstallerViewModel: ObservableObject {
         }
 
         guard uninstallResult.success else {
-            let msg = "卸载旧版本失败，已停止重装：\(uninstallResult.output.trimmingCharacters(in: .whitespacesAndNewlines))"
+            let output = uninstallResult.output.trimmingCharacters(in: .whitespacesAndNewlines)
+            let msg = L("卸载旧版本失败，已停止重装：\(output)", "Reinstallation stopped because the old app could not be uninstalled. \(output)")
             updateTask(for: prompt.device.serial) { task in
                 task.status = .failed(kind: .generic(uninstallResult.output), message: msg)
                 task.finishedAt = Date()
@@ -742,7 +753,7 @@ final class InstallerViewModel: ObservableObject {
         }
 
         updateTask(for: prompt.device.serial) { task in
-            task.rawLog += "--- 卸载成功，开始重新安装（User \(prompt.androidUser)）---\n"
+            task.rawLog += L("--- 卸载成功，开始重新安装（User \(prompt.androidUser)）---\n", "--- Uninstalled. Reinstalling for Android user \(prompt.androidUser) ---\n")
         }
 
         // Single retry scoped to the same Android user; never recurses into uninstall again.
@@ -766,15 +777,15 @@ final class InstallerViewModel: ObservableObject {
             let title: String
             let body: String
             if failureCount == 0 {
-                title = "安装完成 · \(apk.displayTitle)"
+                title = L("安装完成 · \(apk.displayTitle)", "Installed · \(apk.displayTitle)")
                 if tasks.count == 1 {
-                    body = "已成功安装到 \(tasks[0].device.displayName)"
+                    body = L("已成功安装到 \(tasks[0].device.displayName)", "Installed on \(tasks[0].device.displayName)")
                 } else {
-                    body = "已成功安装到 \(successCount) 台设备"
+                    body = L("已成功安装到 \(successCount) 台设备", "Installed on \(successCount) devices")
                 }
             } else {
-                title = "安装结束 · \(apk.displayTitle)"
-                body = "\(successCount) 台成功，\(failureCount) 台失败"
+                title = L("安装结束 · \(apk.displayTitle)", "Installation finished · \(apk.displayTitle)")
+                body = L("\(successCount) 台成功，\(failureCount) 台失败", "\(successCount) succeeded, \(failureCount) failed")
             }
             NotificationService.sendInstallSummary(title: title, body: body)
         }
@@ -800,12 +811,12 @@ final class InstallerViewModel: ObservableObject {
 
     func launchApp(on device: AndroidDevice) {
         guard let adbPath = resolvedADBPath, let pkg = currentAPK?.packageName, !pkg.isEmpty else {
-            showToast("未获取到应用包名，无法启动")
+            showToast(L("未获取到应用包名，无法启动", "Cannot launch the app without its package name."))
             return
         }
         Task {
             let result = await ADBService.launchApp(adbPath: adbPath, serial: device.serial, packageName: pkg)
-            self.showToast(result.success ? "已在 \(device.displayName) 启动应用" : result.message)
+            self.showToast(result.success ? L("已在 \(device.displayName) 启动应用", "App launched on \(device.displayName)") : result.message)
         }
     }
 
@@ -815,7 +826,7 @@ final class InstallerViewModel: ObservableObject {
         }
         Task {
             let ok = await ADBService.openAppSettings(adbPath: adbPath, serial: device.serial, packageName: pkg)
-            self.showToast(ok ? "已在 \(device.displayName) 打开应用详情页" : "打开应用详情失败")
+            self.showToast(ok ? L("已在 \(device.displayName) 打开应用详情页", "App info opened on \(device.displayName)") : L("打开应用详情失败", "Could not open app info."))
         }
     }
 
@@ -823,17 +834,17 @@ final class InstallerViewModel: ObservableObject {
 
     func connectWireless(address: String) {
         guard let adbPath = resolvedADBPath else {
-            wirelessStatusMessage = "未检测到可用 ADB"
+            wirelessStatusMessage = L("未检测到可用 ADB", "No ADB executable found")
             return
         }
         let normalized = ADBService.normalizeWirelessAddress(address)
         guard !normalized.isEmpty else {
-            wirelessStatusMessage = "请输入 IP 或 IP:端口（例如 192.168.1.25:5555）"
+            wirelessStatusMessage = L("请输入 IP 或 IP:端口（例如 192.168.1.25:5555）", "Enter an IP address with an optional port, such as 192.168.1.25:5555.")
             return
         }
 
         isWirelessBusy = true
-        wirelessStatusMessage = "正在连接 \(normalized)..."
+        wirelessStatusMessage = L("正在连接 \(normalized)...", "Connecting to \(normalized)…")
 
         Task {
             let res = await ADBService.connectWireless(adbPath: adbPath, address: normalized)
@@ -859,11 +870,11 @@ final class InstallerViewModel: ObservableObject {
 
     func pairWireless(address: String, code: String) {
         guard let adbPath = resolvedADBPath else {
-            wirelessStatusMessage = "未检测到可用 ADB"
+            wirelessStatusMessage = L("未检测到可用 ADB", "No ADB executable found")
             return
         }
         isWirelessBusy = true
-        wirelessStatusMessage = "正在配对 \(address)..."
+        wirelessStatusMessage = L("正在配对 \(address)...", "Pairing with \(address)…")
         Task {
             let res = await ADBService.pairWireless(adbPath: adbPath, address: address, pairingCode: code)
             self.isWirelessBusy = false
@@ -913,7 +924,7 @@ final class InstallerViewModel: ObservableObject {
     func reinstallFromHistory(_ entry: InstallHistoryEntry) {
         let url = URL(fileURLWithPath: entry.filePath)
         guard FileManager.default.fileExists(atPath: url.path) else {
-            showToast("原文件已不存在：\(entry.fileName)")
+            showToast(L("原文件已不存在：\(entry.fileName)", "Original file missing: \(entry.fileName)"))
             return
         }
         showHistory = false
@@ -931,7 +942,7 @@ final class InstallerViewModel: ObservableObject {
         let appName = ClickAPKApp.displayName
         let bundleURL = Bundle.main.bundleURL
         guard bundleURL.pathExtension == "app" else {
-            defaultHandlerStatusMessage = "请先运行打包后的 \(appName).app 再设置默认打开方式。"
+            defaultHandlerStatusMessage = L("请先运行打包后的 \(appName).app 再设置默认打开方式。", "Run the packaged \(appName).app before setting it as the default.")
             return
         }
 
@@ -943,7 +954,7 @@ final class InstallerViewModel: ObservableObject {
         ].compactMap { $0 }
 
         guard let primaryType = types.first else {
-            defaultHandlerStatusMessage = "无法解析 .apk 文件类型，请在访达中右键 APK → 显示简介 → 打开方式选择 \(appName) 并点击「全部更改」。"
+            defaultHandlerStatusMessage = L("无法解析 .apk 文件类型，请在访达中右键 APK → 显示简介 → 打开方式选择 \(appName) 并点击「全部更改」。", "Could not recognize the APK file type. In Finder, select an APK and choose Get Info → Open with → \(appName) → Change All.")
             return
         }
 
@@ -954,9 +965,9 @@ final class InstallerViewModel: ObservableObject {
             }
             Task { @MainActor [weak self] in
                 if let error = error {
-                    self?.defaultHandlerStatusMessage = "自动设置失败（\(error.localizedDescription)）。可在访达中右键任意 .apk → 显示简介 → 打开方式选择 \(appName) → 全部更改。"
+                    self?.defaultHandlerStatusMessage = L("自动设置失败（\(error.localizedDescription)）。可在访达中右键任意 .apk → 显示简介 → 打开方式选择 \(appName) → 全部更改。", "Could not set the default app (\(error.localizedDescription)). In Finder, select an APK and choose Get Info → Open with → \(appName) → Change All.")
                 } else {
-                    self?.defaultHandlerStatusMessage = "已成功将 \(appName) 设为 .apk / .apks / .xapk 的默认打开程序！"
+                    self?.defaultHandlerStatusMessage = L("已成功将 \(appName) 设为 .apk / .apks / .xapk 的默认打开程序！", "\(appName) is now the default app for APK, APKS and XAPK files.")
                 }
             }
         }

@@ -18,12 +18,12 @@ public enum DeviceConnectionState: String, Equatable, Hashable, Sendable {
 
     public var localizedLabel: String {
         switch self {
-        case .device: return "已连接"
-        case .unauthorized: return "未授权（请在手机上确认 USB 调试）"
-        case .offline: return "离线"
-        case .recovery: return "Recovery 模式"
-        case .sideload: return "Sideload 模式"
-        case .unknown: return "未知状态"
+        case .device: return L("已连接", "Connected")
+        case .unauthorized: return L("未授权（请在手机上确认 USB 调试）", "Unauthorized (approve USB debugging on the device)")
+        case .offline: return L("离线", "Offline")
+        case .recovery: return L("Recovery 模式", "Recovery mode")
+        case .sideload: return L("Sideload 模式", "Sideload mode")
+        case .unknown: return L("未知状态", "Unknown")
         }
     }
 }
@@ -48,15 +48,15 @@ public enum VersionComparisonBadge: Equatable, Sendable {
     public var label: String {
         switch self {
         case .freshInstall:
-            return "全新安装"
+            return L("全新安装", "New install")
         case .upgrade(let from, let to):
-            return "升级 \(from) → \(to)"
+            return L("升级 \(from) → \(to)", "Upgrade \(from) → \(to)")
         case .downgrade(let from, let to):
-            return "降级 \(from) → \(to)"
+            return L("降级 \(from) → \(to)", "Downgrade \(from) → \(to)")
         case .sameVersion(let version):
-            return "同版本覆盖 \(version)"
+            return L("同版本覆盖 \(version)", "Reinstall \(version)")
         case .installedUnknownVersion:
-            return "覆盖已安装版本"
+            return L("覆盖已安装版本", "Replace installed version")
         }
     }
 }
@@ -120,9 +120,9 @@ public struct AndroidDevice: Identifiable, Equatable, Hashable, Sendable {
             parts.append("Android \(androidVersion)")
         }
         if isEmulator {
-            parts.append("模拟器")
+            parts.append(L("模拟器", "Emulator"))
         } else if isNetworkDevice {
-            parts.append("无线调试")
+            parts.append(L("无线调试", "Wireless debugging"))
         } else {
             parts.append("USB")
         }
@@ -174,7 +174,12 @@ public struct APKInfo: Equatable, Sendable {
     public let packageName: String?
     public let versionName: String?
     public let versionCode: String?
-    public let appLabel: String?
+    private let fallbackLabel: String?
+    let localizedLabels: [AppLanguage: String]
+    public var appLabel: String? {
+        guard !localizedLabels.isEmpty else { return fallbackLabel }
+        return localizedLabels[AppLanguage.isChinese ? .simplifiedChinese : .english] ?? fallbackLabel
+    }
     public let minSdkVersion: String?
     public let targetSdkVersion: String?
     public let iconData: Data?
@@ -191,6 +196,7 @@ public struct APKInfo: Equatable, Sendable {
         versionName: String? = nil,
         versionCode: String? = nil,
         appLabel: String? = nil,
+        localizedLabels: [AppLanguage: String] = [:],
         minSdkVersion: String? = nil,
         targetSdkVersion: String? = nil,
         iconData: Data? = nil,
@@ -205,7 +211,8 @@ public struct APKInfo: Equatable, Sendable {
         self.packageName = packageName
         self.versionName = versionName
         self.versionCode = versionCode
-        self.appLabel = appLabel
+        self.fallbackLabel = appLabel
+        self.localizedLabels = localizedLabels
         self.minSdkVersion = minSdkVersion
         self.targetSdkVersion = targetSdkVersion
         self.iconData = iconData
@@ -213,15 +220,15 @@ public struct APKInfo: Equatable, Sendable {
     }
 
     public var formattedSize: String {
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useKB, .useMB, .useGB]
-        formatter.countStyle = .file
-        return formatter.string(fromByteCount: fileSizeBytes)
+        fileSizeBytes.formatted(.byteCount(style: .file, allowedUnits: [.kb, .mb, .gb]).locale(AppLanguage.locale))
     }
 
     public var displayTitle: String {
         if let appLabel = appLabel, !appLabel.isEmpty {
             return appLabel
+        }
+        if kind == .splitAPKs {
+            return L("\(fileName) 等 \(splitCount) 个分包", "\(fileName) · \(splitCount) split APKs")
         }
         return fileName
     }
@@ -305,32 +312,32 @@ public enum RecoverableConflictCode: String, Equatable, Sendable {
     public var localizedReason: String {
         switch self {
         case .updateIncompatible:
-            return "应用签名或更新信息不兼容，无法直接覆盖"
+            return L("应用签名或更新信息不兼容，无法直接覆盖", "The signatures or update metadata are incompatible.")
         case .sharedUserIncompatible:
-            return "共享用户签名不兼容，无法直接覆盖"
+            return L("共享用户签名不兼容，无法直接覆盖", "The shared user signatures are incompatible.")
         case .versionDowngrade:
-            return "新安装包版本低于设备上已安装版本，系统阻止直接降级"
+            return L("新安装包版本低于设备上已安装版本，系统阻止直接降级", "Android blocked the downgrade because a newer version is installed.")
         case .replaceCouldntDelete:
-            return "系统无法直接替换旧应用"
+            return L("系统无法直接替换旧应用", "Android could not replace the existing app.")
         case .alreadyExists, .duplicatePackage:
-            return "设备上已存在同名应用，无法直接覆盖"
+            return L("设备上已存在同名应用，无法直接覆盖", "An app with this package name is already installed and cannot be replaced.")
         case .permissionModelDowngrade:
-            return "新旧版本的权限模型不兼容"
+            return L("新旧版本的权限模型不兼容", "The two versions use incompatible permission models.")
         case .sandboxVersionDowngrade:
-            return "新版本使用了更低的沙箱版本"
+            return L("新版本使用了更低的沙箱版本", "The new app targets an older sandbox version.")
         case .uidChanged:
-            return "应用的用户标识 (UID) 已变更"
+            return L("应用的用户标识 (UID) 已变更", "The app’s user ID (UID) changed.")
         }
     }
 
     public var dialogTitle: String {
         switch self {
         case .updateIncompatible, .sharedUserIncompatible:
-            return "检测到应用签名冲突"
+            return L("检测到应用签名冲突", "App signature conflict")
         case .versionDowngrade:
-            return "系统阻止直接降级安装"
+            return L("系统阻止直接降级安装", "Downgrade blocked")
         default:
-            return "无法直接覆盖已有应用"
+            return L("无法直接覆盖已有应用", "Cannot replace the installed app")
         }
     }
 }
@@ -407,10 +414,10 @@ public enum HistoryOutcome: String, Codable, Equatable, Sendable {
 
     public var localizedLabel: String {
         switch self {
-        case .installed: return "安装成功"
-        case .reinstalled: return "卸载重装成功"
-        case .failed: return "安装失败"
-        case .cancelled: return "已取消"
+        case .installed: return L("安装成功", "Installed")
+        case .reinstalled: return L("卸载重装成功", "Reinstalled")
+        case .failed: return L("安装失败", "Installation failed")
+        case .cancelled: return L("已取消", "Canceled")
         }
     }
 }
@@ -479,9 +486,9 @@ public enum ADBSourceKind: Equatable, Sendable {
 
     public var badgeText: String {
         switch self {
-        case .custom: return "自定义 ADB"
-        case .system: return "系统 ADB"
-        case .bundled: return "内置 ADB"
+        case .custom: return L("自定义 ADB", "Custom ADB")
+        case .system: return L("系统 ADB", "System ADB")
+        case .bundled: return L("内置 ADB", "Bundled ADB")
         }
     }
 }

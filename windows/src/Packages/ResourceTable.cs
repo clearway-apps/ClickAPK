@@ -45,6 +45,18 @@ internal sealed class ResourceTable
         return score + (density == 65535 ? 0 : density == 0 ? 160 : density);
     }
 
+    // ResTable_config starts at byte 20. The language and country in a
+    // two-letter locale such as zh-CN occupy bytes 28..31 in a type header.
+    private static int LabelRank(Chunk c, bool chinese)
+    {
+        if (Math.Min(c.I32(20), c.Header - 20) < 12 || c.I32(28) == 0) return 1;
+        if (chinese && c.Byte(28) == 'z' && c.Byte(29) == 'h')
+            return c.Byte(30) == 'C' && c.Byte(31) == 'N' ? 4 : c.U16(30) == 0 ? 3 : 2;
+        if (!chinese && c.Byte(28) == 'e' && c.Byte(29) == 'n')
+            return c.U16(30) == 0 ? 4 : c.Byte(30) == 'U' && c.Byte(31) == 'S' ? 3 : 2;
+        return 0;
+    }
+
     private AndroidValue Lookup(Chunk c, int entry)
     {
         int count = c.I32(12), first = c.I32(16);
@@ -93,7 +105,7 @@ internal sealed class ResourceTable
         return new AndroidValue(type, value, type == 3 ? strings.String((int)value) : null);
     }
 
-    public IEnumerable<AndroidValue> Resolve(AndroidValue value, int depth = 0)
+    public IEnumerable<AndroidValue> Resolve(AndroidValue value, int depth = 0, bool? chineseLabel = null)
     {
         if (!value.IsRef)
         {
@@ -101,14 +113,17 @@ internal sealed class ResourceTable
             yield break;
         }
         if (depth >= 8 || !types.TryGetValue(value.Data >> 16, out var list)) yield break;
-        foreach (var c in list.OrderByDescending(Score))
+        // Only app labels follow the UI language. Keep the original resource
+        // scoring for version names, icons and all their nested references.
+        foreach (var c in list.OrderByDescending(c => chineseLabel.HasValue ? LabelRank(c, chineseLabel.Value) : Score(c)))
         {
             if (--lookups < 0) throw Chunk.Invalid();
             var found = Lookup(c, (int)(value.Data & 0xffff));
             if (found.IsRef && found.Data == value.Data) continue;
-            foreach (var match in Resolve(found, depth + 1)) yield return match;
+            foreach (var match in Resolve(found, depth + 1, chineseLabel)) yield return match;
         }
     }
 
-    public string String(AndroidValue value) => Resolve(value).Select(v => v.AsString()).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
+    public string String(AndroidValue value, bool? chineseLabel = null) =>
+        Resolve(value, chineseLabel: chineseLabel).Select(v => v.AsString()).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
 }

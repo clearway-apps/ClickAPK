@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using static ClickAPK.Localization;
 
 namespace ClickAPK.Adb;
 
@@ -40,7 +41,7 @@ internal sealed class AdbRunner : IAdbRunner
     // rules, including a backslash before a closing quote.
     internal static string Quote(string value)
     {
-        if (value.IndexOf('\0') >= 0) throw new ArgumentException("参数中不能包含空字符");
+        if (value.IndexOf('\0') >= 0) throw new ArgumentException(T("参数中不能包含空字符", "Arguments cannot contain null characters."));
         var result = new StringBuilder("\"");
         int slashes = 0;
         foreach (char ch in value)
@@ -120,12 +121,12 @@ internal sealed class AdbRunner : IAdbRunner
                 bool exited = process.WaitForExit(checked((seconds + 1) * 1000));
                 ct.ThrowIfCancellationRequested();
                 if (!exited || deadline.IsCancellationRequested)
-                    throw new AdbException("ADB 操作超时，结果未知。请检查设备连接与手机上的确认弹窗", true);
+                    throw new AdbException(T("ADB 操作超时，结果未知。请检查设备连接与手机上的确认弹窗", "ADB timed out. The result is unknown. Check the connection and any prompts on your phone."), true);
                 var drain = Task.WhenAll(output, error);
                 if (await Task.WhenAny(drain, Task.Delay(3000, ct)).ConfigureAwait(false) != drain)
                 {
                     ct.ThrowIfCancellationRequested();
-                    throw new AdbException("读取 ADB 输出超时，结果未知，请重新确认设备", true);
+                    throw new AdbException(T("读取 ADB 输出超时，结果未知，请重新确认设备", "Timed out reading ADB output. The result is unknown. Check the device again."), true);
                 }
                 string[] text = await drain.ConfigureAwait(false);
                 ct.ThrowIfCancellationRequested();
@@ -134,7 +135,7 @@ internal sealed class AdbRunner : IAdbRunner
             catch (Exception ex) when (ex is Win32Exception || ex is IOException || ex is InvalidOperationException)
             {
                 ct.ThrowIfCancellationRequested();
-                throw new AdbException("无法运行 ADB，请检查路径与配套 DLL：" + ex.Message, false, ex);
+                throw new AdbException(T("无法运行 ADB，请检查路径与配套 DLL：", "Could not run ADB. Check the path and required DLLs. ") + ex.Message, false, ex);
             }
         }, ct);
     }

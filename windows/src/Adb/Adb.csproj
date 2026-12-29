@@ -6,4 +6,7 @@
     <RootNamespace>ClickAPK.Adb</RootNamespace>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/Localization.cs" Link="Localization.cs" />
+  </ItemGroup>
 </Project>

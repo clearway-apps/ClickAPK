@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Collections.Concurrent;
 using System.IO.Compression;
 using ClickAPK.Adb;
@@ -96,13 +97,24 @@ internal static class Program
             return s.Enqueue(path);
         }
 
-        Recompile(101);
+        var completed = Recompile(101);
         Recompile(102);
         Recompile(103);
         File.Delete(path);
         s.Complete();
         Check(sent.SequenceEqual(new long[] { 101, 102, 103 }), "overwriting an input must not overwrite queued builds");
         Check(s.History.SequenceEqual(new[] { Stage.Done, Stage.Done, Stage.Done }), "three recorded successes");
+        var original = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("zh-CN");
+            Check(completed.Note == "已安装到 DEVICE1" && completed.Comparison == "升级 42 → 101",
+                "completed task details in Chinese");
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+            Check(completed.Note == "Installed on DEVICE1" && completed.Comparison == "Upgrade 42 → 101",
+                "existing task details update in English");
+        }
+        finally { CultureInfo.CurrentUICulture = original; }
         sent.Clear();
         var second = new Scenario();
         second.Adb.OnInstall = s.Adb.OnInstall;
@@ -183,20 +195,38 @@ internal static class Program
             "APK never reinstalled during patch retry");
     }
 
+    static void TestConflictPrompt(string language, string expectedTitle, string warning, string user)
+    {
+        var original = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+            var s = new Scenario();
+            s.Adb.Conflict = true;
+            bool asked = false;
+            s.Confirm = (title, text) =>
+            {
+                asked = title == expectedTitle && text.Contains(warning) && text.Contains(Package) &&
+                    text.Contains(user) && text.Contains("DEVICE1") && text.Contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE");
+                return false;
+            };
+            var job = s.Enqueue(Apk);
+            s.Complete();
+            Check(asked && job.State == Stage.Cancelled && s.Adb.Uninstalls == 0,
+                language + " warning and cancellation must preserve app: " + job.Note);
+        }
+        finally { CultureInfo.CurrentUICulture = original; }
+    }
+
     static void TestConflicts()
     {
+        TestConflictPrompt("zh-CN", "卸载旧版并重装", "永久删除", "Android 用户 10");
+        TestConflictPrompt("en-US", "Uninstall and reinstall", "permanently delete", "Android user 10");
+
         var s = new Scenario();
         s.Adb.Conflict = true;
-        bool asked = false;
-        s.Confirm = (_, text) => { asked = text.Contains(Package) && text.Contains("10"); return false; };
-        var job = s.Enqueue(Apk);
-        s.Complete();
-        Check(asked && job.State == Stage.Cancelled && s.Adb.Uninstalls == 0, "cancel must preserve app: " + job.Note);
-
-        s = new Scenario();
-        s.Adb.Conflict = true;
         s.Confirm = (_, _) => { s.Adb.User = "11"; return true; };
-        job = s.Enqueue(Apk);
+        var job = s.Enqueue(Apk);
         s.Complete();
         Check(job.State == Stage.Failed && s.Adb.Uninstalls == 0, "Android user changed while awaiting confirmation");
 

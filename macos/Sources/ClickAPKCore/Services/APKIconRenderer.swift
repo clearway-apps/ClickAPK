@@ -11,6 +11,22 @@ public struct ResolvedResourceValue: Sendable {
     public let density: UInt16
     public let sdkVersion: UInt16
     public let isDefaultConfig: Bool
+    // ResTable_config stores language and region in four consecutive bytes.
+    fileprivate let locale: UInt32
+
+    fileprivate func localeRank(for language: AppLanguage?) -> Int {
+        guard let language else { return isDefaultConfig ? 1 : 0 }
+        if locale == 0 { return 1 }
+        let code = locale & 0xffff, region = locale >> 16
+        switch language {
+        case .simplifiedChinese where code == 0x687a: // zh
+            return region == 0x4e43 ? 4 : (region == 0 ? 3 : 2) // CN
+        case .english where code == 0x6e65: // en
+            return region == 0 ? 4 : (region == 0x5355 ? 3 : 2) // US
+        default:
+            return 0
+        }
+    }
 }
 
 public final class AndroidResourceTable: @unchecked Sendable {
@@ -53,10 +69,13 @@ public final class AndroidResourceTable: @unchecked Sendable {
         self.entries = map
     }
 
-    public func resolveBestString(for resId: UInt32, depth: Int = 0) -> String? {
+    public func resolveBestString(for resId: UInt32, language: AppLanguage? = nil, depth: Int = 0) -> String? {
         guard depth < 6, let candidates = entries[resId], !candidates.isEmpty else { return nil }
-        // Prefer default config or any string value
+        // Only display labels opt in. Version names retain the neutral resource.
+        let preferred = language == .system ? AppLanguage.system.resolved(preferredLanguages: Locale.preferredLanguages) : language
         let ordered = candidates.sorted { lhs, rhs in
+            let left = lhs.localeRank(for: preferred), right = rhs.localeRank(for: preferred)
+            if left != right { return left > right }
             if lhs.isDefaultConfig != rhs.isDefaultConfig { return lhs.isDefaultConfig }
             return Self.densityScore(lhs.density) > Self.densityScore(rhs.density)
         }
@@ -65,7 +84,7 @@ public final class AndroidResourceTable: @unchecked Sendable {
                 return s
             }
             if c.dataType == 0x01, c.data != 0, c.data != resId {
-                if let nested = resolveBestString(for: c.data, depth: depth + 1) {
+                if let nested = resolveBestString(for: c.data, language: preferred, depth: depth + 1) {
                     return nested
                 }
             }
@@ -226,12 +245,7 @@ public final class AndroidResourceTable: @unchecked Sendable {
         if configSize >= 16 {
             density = u16(data, configOffset + 14)
         }
-        // Check if language/country (bytes 8..12 of config) are zero (default locale)
-        var isDefaultLocale = true
-        if configSize >= 12 {
-            isDefaultLocale = (data[configOffset + 8] == 0 && data[configOffset + 9] == 0
-                && data[configOffset + 10] == 0 && data[configOffset + 11] == 0)
-        }
+        let locale = configSize >= 12 ? u32(data, configOffset + 8) : 0
 
         let offsetsArrayBase = chunkOffset + chunkHeaderSize
         let entriesBase = chunkOffset + entriesStart
@@ -305,7 +319,8 @@ public final class AndroidResourceTable: @unchecked Sendable {
                 stringValue: strVal,
                 density: density,
                 sdkVersion: sdkVersion,
-                isDefaultConfig: isDefaultLocale && (density == 0)
+                isDefaultConfig: locale == 0 && density == 0,
+                locale: locale
             )
             outMap[resId, default: []].append(val)
         }
@@ -401,7 +416,8 @@ public enum APKIconRenderer {
         _ resolved: AndroidResourceTable.ResolvedDrawable,
         apkURL: URL,
         resTable: AndroidResourceTable?,
-        size: Int
+        size: Int,
+        depth: Int = 0
     ) -> CGImage? {
         switch resolved {
         case .rasterPath(let path):
@@ -409,7 +425,7 @@ public enum APKIconRenderer {
             return decodeCGImage(from: data, maxPixelSize: size)
         case .xmlPath(let path):
             guard let xmlData = APKParser.extractZipEntry(from: apkURL, entryName: path) else { return nil }
-            return renderBinaryDrawableXML(xmlData, apkURL: apkURL, resTable: resTable, size: size)
+            return renderBinaryDrawableXML(xmlData, apkURL: apkURL, resTable: resTable, size: size, depth: depth)
         case .color(let argb):
             return renderSolidColor(argb: argb, size: size)
         }
@@ -427,43 +443,47 @@ public enum APKIconRenderer {
         _ xmlData: Data,
         apkURL: URL,
         resTable: AndroidResourceTable?,
-        size: Int
+        size: Int,
+        depth: Int = 0
     ) -> CGImage? {
         guard let root = parseBinaryXMLTree(data: xmlData) else { return nil }
-
-        switch root.name {
-        case "adaptive-icon":
-            return renderAdaptiveIcon(root: root, apkURL: apkURL, resTable: resTable, size: size)
-        case "vector":
-            return renderVectorDrawable(root: root, resTable: resTable, size: size)
-        case "shape":
-            return renderShapeDrawable(root: root, resTable: resTable, size: size)
-        case "inset":
-            if let attr = root.attributes["drawable"] {
-                return renderDrawableAttribute(attr, apkURL: apkURL, resTable: resTable, size: size)
-            }
-            if let firstChild = root.children.first {
-                return renderNode(firstChild, apkURL: apkURL, resTable: resTable, size: size)
-            }
-            return nil
-        default:
-            return nil
-        }
+        return renderNode(root, apkURL: apkURL, resTable: resTable, size: size, depth: depth)
     }
 
     private static func renderNode(
         _ node: BinaryXMLNode,
         apkURL: URL,
         resTable: AndroidResourceTable?,
-        size: Int
+        size: Int,
+        depth: Int
     ) -> CGImage? {
+        // Resource references can cycle across files, including through nested insets.
+        guard depth < 12, (1...4096).contains(size) else { return nil }
         switch node.name {
         case "adaptive-icon":
-            return renderAdaptiveIcon(root: node, apkURL: apkURL, resTable: resTable, size: size)
+            return renderAdaptiveIcon(root: node, apkURL: apkURL, resTable: resTable, size: size, depth: depth)
         case "vector":
-            return renderVectorDrawable(root: node, resTable: resTable, size: size)
+            return renderVectorDrawable(root: node, apkURL: apkURL, resTable: resTable, size: size)
         case "shape":
             return renderShapeDrawable(root: node, resTable: resTable, size: size)
+        case "foreground", "background", "inset":
+            // A layer may contain either a resource reference or an inline drawable.
+            let child: CGImage?
+            if let attr = node.attributes["drawable"] {
+                child = renderDrawableAttribute(attr, apkURL: apkURL, resTable: resTable, size: size, depth: depth + 1)
+            } else if let nested = node.children.first {
+                child = renderNode(nested, apkURL: apkURL, resTable: resTable, size: size, depth: depth + 1)
+            } else {
+                return nil
+            }
+            guard let child, node.name == "inset", let inset = node.attributes["inset"],
+                  inset.dataType == 0x06, let fraction = readFloatAttribute(inset), fraction != 0 else { return child }
+            guard fraction >= 0, fraction < 0.5, let ctx = makeBitmapContext(size: size) else { return nil }
+            let padding = CGFloat(size) * CGFloat(fraction)
+            let bounds = CGRect(x: 0, y: 0, width: size, height: size)
+            ctx.interpolationQuality = .high
+            ctx.draw(child, in: bounds.insetBy(dx: padding, dy: padding))
+            return ctx.makeImage()
         default:
             return nil
         }
@@ -473,32 +493,18 @@ public enum APKIconRenderer {
         root: BinaryXMLNode,
         apkURL: URL,
         resTable: AndroidResourceTable?,
-        size: Int
+        size: Int,
+        depth: Int
     ) -> CGImage? {
-        // Adaptive icons are authored on a 108x108dp canvas with the visible safe area as the center 72x72dp.
-        // We render layers at ~1.42x and center-crop to match how Android launchers display adaptive icons!
+        // Keep the launcher crop outside the insets applied to each drawable layer.
         let layerSize = Int(Double(size) * 1.42)
-        var bgImage: CGImage?
-        var fgImage: CGImage?
-
-        for child in root.children {
-            if child.name == "background" {
-                if let attr = child.attributes["drawable"] {
-                    bgImage = renderDrawableAttribute(attr, apkURL: apkURL, resTable: resTable, size: layerSize)
-                } else if let nested = child.children.first {
-                    bgImage = renderNode(nested, apkURL: apkURL, resTable: resTable, size: layerSize)
-                }
-            } else if child.name == "foreground" {
-                if let attr = child.attributes["drawable"] {
-                    fgImage = renderDrawableAttribute(attr, apkURL: apkURL, resTable: resTable, size: layerSize)
-                } else if let nested = child.children.first {
-                    fgImage = renderNode(nested, apkURL: apkURL, resTable: resTable, size: layerSize)
-                }
-            }
+        func layer(_ name: String) -> CGImage? {
+            guard let node = root.children.first(where: { $0.name == name }) else { return nil }
+            return renderNode(node, apkURL: apkURL, resTable: resTable, size: layerSize, depth: depth + 1)
         }
 
         // A background on its own would produce a blank swatch instead of an app icon.
-        guard let fgImage else { return nil }
+        guard let fgImage = layer("foreground") else { return nil }
 
         guard let ctx = makeBitmapContext(size: size) else { return nil }
         let s = CGFloat(size)
@@ -506,7 +512,7 @@ public enum APKIconRenderer {
         let offset = (s - ls) / 2.0
         let drawRect = CGRect(x: offset, y: offset, width: ls, height: ls)
 
-        if let bg = bgImage {
+        if let bg = layer("background") {
             ctx.draw(bg, in: drawRect)
         } else {
             ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
@@ -522,14 +528,15 @@ public enum APKIconRenderer {
         _ attr: (rawString: String?, dataType: UInt8, data: UInt32),
         apkURL: URL,
         resTable: AndroidResourceTable?,
-        size: Int
+        size: Int,
+        depth: Int
     ) -> CGImage? {
         if attr.dataType >= 0x1c && attr.dataType <= 0x1f {
             return renderSolidColor(argb: attr.data, size: size)
         }
         if attr.dataType == 0x01, let table = resTable,
            let resolved = table.resolveDrawable(for: attr.data, preferRaster: false) {
-            return renderResolvedDrawable(resolved, apkURL: apkURL, resTable: resTable, size: size)
+            return renderResolvedDrawable(resolved, apkURL: apkURL, resTable: resTable, size: size, depth: depth)
         }
         if let str = attr.rawString, !str.isEmpty {
             if str.hasPrefix("#"), let argb = parseHexColor(str) {
@@ -537,7 +544,7 @@ public enum APKIconRenderer {
             }
             if let data = APKParser.extractZipEntry(from: apkURL, entryName: str) {
                 if str.lowercased().hasSuffix(".xml") {
-                    return renderBinaryDrawableXML(data, apkURL: apkURL, resTable: resTable, size: size)
+                    return renderBinaryDrawableXML(data, apkURL: apkURL, resTable: resTable, size: size, depth: depth)
                 }
                 return decodeCGImage(from: data, maxPixelSize: size)
             }
@@ -571,8 +578,50 @@ public enum APKIconRenderer {
         return nil
     }
 
+    private struct LinearFill {
+        let gradient: CGGradient
+        let start: CGPoint
+        let end: CGPoint
+    }
+
+    // aapt2 stores inline vector gradients in separate binary XML resources.
+    private static func linearFill(from data: Data, table: AndroidResourceTable) -> LinearFill? {
+        guard let root = parseBinaryXMLTree(data: data), root.name == "gradient",
+              (root.attributes["type"]?.data ?? 0) == 0 else { return nil }
+        func point(_ prefix: String) -> CGPoint {
+            CGPoint(x: CGFloat(readFloatAttribute(root.attributes[prefix + "X"]) ?? 0),
+                    y: CGFloat(readFloatAttribute(root.attributes[prefix + "Y"]) ?? 0))
+        }
+        let start = point("start"), end = point("end")
+        guard start != end, start.x.isFinite, start.y.isFinite, end.x.isFinite, end.y.isFinite else { return nil }
+
+        var colors: [CGColor] = []
+        var offsets: [CGFloat] = []
+        for item in root.children where item.name == "item" {
+            guard let attr = item.attributes["color"], let color = resolveColorAttribute(attr, resTable: table),
+                  let offset = readFloatAttribute(item.attributes["offset"]), (0...1).contains(offset),
+                  CGFloat(offset) >= (offsets.last ?? 0) else { return nil }
+            colors.append(cgColor(fromARGB: color))
+            offsets.append(CGFloat(offset))
+        }
+        if colors.isEmpty {
+            for (name, offset) in [("startColor", 0.0), ("centerColor", 0.5), ("endColor", 1.0)] {
+                if name == "centerColor" && root.attributes[name] == nil { continue }
+                guard let attr = root.attributes[name],
+                      let color = resolveColorAttribute(attr, resTable: table) else { return nil }
+                colors.append(cgColor(fromARGB: color))
+                offsets.append(CGFloat(offset))
+            }
+        }
+        guard colors.count >= 2, colors.contains(where: { $0.alpha > 0 }),
+              let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                        colors: colors as CFArray, locations: offsets) else { return nil }
+        return LinearFill(gradient: gradient, start: start, end: end)
+    }
+
     private static func renderVectorDrawable(
         root: BinaryXMLNode,
+        apkURL: URL,
         resTable: AndroidResourceTable?,
         size: Int
     ) -> CGImage? {
@@ -585,14 +634,31 @@ public enum APKIconRenderer {
         ctx.translateBy(x: 0, y: s)
         ctx.scaleBy(x: s / CGFloat(vw), y: -s / CGFloat(vh))
 
-        guard drawVectorChildren(root.children, in: ctx, resTable: resTable) else { return nil }
+        // Share lookups across groups, limiting the work a single icon can request.
+        var fills: [UInt32: LinearFill?] = [:]
+        lazy var entries = APKParser.listZipEntries(from: apkURL)
+        func gradient(_ id: UInt32) -> LinearFill? {
+            if let cached = fills[id] { return cached }
+            guard fills.count < 32, let table = resTable else { return nil }
+            var fill: LinearFill?
+            if case let .xmlPath(path)? = table.resolveDrawable(for: id, preferRaster: false),
+               let entry = entries.first(where: { $0.name == path }),
+               entry.uncompressedSize <= 262144, entry.compressedSize <= 262144,
+               let data = APKParser.extractZipEntry(from: apkURL, entry: entry) {
+                fill = linearFill(from: data, table: table)
+            }
+            fills.updateValue(fill, forKey: id)
+            return fill
+        }
+        guard drawVectorChildren(root.children, in: ctx, resTable: resTable, gradient: gradient) else { return nil }
         return ctx.makeImage()
     }
 
     private static func drawVectorChildren(
         _ children: [BinaryXMLNode],
         in ctx: CGContext,
-        resTable: AndroidResourceTable?
+        resTable: AndroidResourceTable?,
+        gradient: (UInt32) -> LinearFill?
     ) -> Bool {
         var painted = false
         for node in children {
@@ -611,7 +677,7 @@ public enum APKIconRenderer {
                 if sx != 1 || sy != 1 { ctx.scaleBy(x: sx, y: sy) }
                 ctx.translateBy(x: -px, y: -py)
 
-                if drawVectorChildren(node.children, in: ctx, resTable: resTable) { painted = true }
+                if drawVectorChildren(node.children, in: ctx, resTable: resTable, gradient: gradient) { painted = true }
                 ctx.restoreGState()
             } else if node.name == "clip-path" {
                 if let pathData = node.attributes["pathData"]?.rawString,
@@ -623,18 +689,23 @@ public enum APKIconRenderer {
                 guard let pathData = node.attributes["pathData"]?.rawString,
                       let cgPath = parseSVGPath(pathData) else { continue }
 
-                if let fillAttr = node.attributes["fillColor"],
-                   let argb = resolveColorAttribute(fillAttr, resTable: resTable) {
+                if let fillAttr = node.attributes["fillColor"] {
                     let alpha = CGFloat(readFloatAttribute(node.attributes["fillAlpha"]) ?? 1.0)
-                    if argb >> 24 != 0 && alpha > 0 { painted = true }
                     ctx.saveGState()
-                    ctx.setFillColor(cgColor(fromARGB: argb, alphaMultiplier: alpha))
-                    ctx.addPath(cgPath)
                     let isEvenOdd = (node.attributes["fillType"]?.data == 1) || (node.attributes["fillType"]?.rawString == "evenOdd")
-                    if isEvenOdd {
-                        ctx.fillPath(using: .evenOdd)
-                    } else {
-                        ctx.fillPath(using: .winding)
+                    let rule: CGPathFillRule = isEvenOdd ? .evenOdd : .winding
+                    if let argb = resolveColorAttribute(fillAttr, resTable: resTable) {
+                        if argb >> 24 != 0 && alpha > 0 { painted = true }
+                        ctx.setFillColor(cgColor(fromARGB: argb, alphaMultiplier: alpha))
+                        ctx.addPath(cgPath)
+                        ctx.fillPath(using: rule)
+                    } else if fillAttr.dataType == 0x01, alpha > 0, let fill = gradient(fillAttr.data) {
+                        ctx.setAlpha(min(alpha, 1))
+                        ctx.addPath(cgPath)
+                        ctx.clip(using: rule)
+                        ctx.drawLinearGradient(fill.gradient, start: fill.start, end: fill.end,
+                                               options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
+                        painted = true
                     }
                     ctx.restoreGState()
                 }
@@ -1040,7 +1111,7 @@ public enum APKIconRenderer {
         if attr.dataType == 0x10 || attr.dataType == 0x11 {
             return Float(Int32(bitPattern: attr.data))
         }
-        if attr.dataType == 0x05 { // TYPE_DIMENSION
+        if attr.dataType == 0x05 || attr.dataType == 0x06 { // TYPE_DIMENSION or TYPE_FRACTION
             let mantissa = Int32(bitPattern: attr.data) >> 8
             let radix = (attr.data >> 4) & 0x03
             let shifts: [Float] = [1.0, 1.0 / 128.0, 1.0 / 32768.0, 1.0 / 8388608.0]

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using ClickAPK.Packages;
+using static ClickAPK.Localization;
 
 namespace ClickAPK.Core;
 
@@ -25,7 +26,7 @@ public sealed class BuildSnapshot : IDisposable
         Sources = sources; Files = files; Hashes = hashes;
         Info = PackageReader.Read(files[0]);
         if (string.IsNullOrWhiteSpace(Info.PackageName))
-            throw new InvalidDataException("未能识别 Android 应用包名");
+            throw new InvalidDataException(T("未能识别 Android 应用包名", "Could not identify the Android package name."));
     }
 
     public static string Fingerprint(string path)
@@ -41,7 +42,7 @@ public sealed class BuildSnapshot : IDisposable
 
     public void Validate()
     {
-        if (!Matches(Files, Hashes)) throw new InvalidDataException("安装包已发生变化，已停止操作");
+        if (!Matches(Files, Hashes)) throw new InvalidDataException(T("安装包已发生变化，已停止操作", "The package changed. Operation stopped."));
     }
 
     public static void RemoveDirectory(string path)
@@ -62,7 +63,7 @@ public sealed class BuildSnapshot : IDisposable
             {
                 var original = Path.GetFullPath(path);
                 if (!new[]{".apk",".apks",".xapk"}.Contains(Path.GetExtension(original), StringComparer.OrdinalIgnoreCase))
-                    throw new InvalidDataException("不支持的安装包格式：" + Path.GetFileName(original));
+                    throw new InvalidDataException(T("不支持的安装包格式：", "Unsupported package format — ") + Path.GetFileName(original));
                 var folder = Directory.CreateDirectory(Path.Combine(temp, staged.Count.ToString()));
                 var dest = Path.Combine(folder.FullName, Path.GetFileName(original));
                 using (var input = File.Open(original, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -70,7 +71,7 @@ public sealed class BuildSnapshot : IDisposable
                 staged.Add(dest, original);
             }
             var groups = PackageReader.Group(staged.Keys.ToArray()).ToArray();
-            if (groups.Length == 0) throw new InvalidDataException("没有可安装的应用");
+            if (groups.Length == 0) throw new InvalidDataException(T("没有可安装的应用", "No installable apps found."));
             foreach (var group in groups)
             {
                 var own = Directory.CreateDirectory(Path.Combine(temp, Guid.NewGuid().ToString("N"))).FullName;

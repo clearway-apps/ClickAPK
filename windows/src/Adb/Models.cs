@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.CompilerServices;
+using static ClickAPK.Localization;
 
 [assembly: InternalsVisibleTo("ClickAPK.Adb.Tests")]
 [assembly: InternalsVisibleTo("ClickAPK.Flow.Tests")]
@@ -24,10 +25,10 @@ public sealed class Device
     public string DisplayName => string.IsNullOrEmpty(Model) ? Serial : Model.Replace('_', ' ');
     public string StateLabel => State switch
     {
-        "device" => "已连接",
-        "offline" => "离线",
-        "unauthorized" => "请在手机上允许 USB 调试",
-        "no permissions" => "没有访问权限",
+        "device" => T("已连接", "Connected"),
+        "offline" => T("离线", "Offline"),
+        "unauthorized" => T("请在手机上允许 USB 调试", "Allow USB debugging on the phone"),
+        "no permissions" => T("没有访问权限", "Access denied"),
         _ => State
     };
     public override string ToString() => DisplayName == Serial ? Serial : $"{DisplayName} ({Serial})";

@@ -5,6 +5,7 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/Localization.cs" Link="Localization.cs" />
     <ProjectReference Include="../Adb/Adb.csproj" />
     <ProjectReference Include="../Packages/Packages.csproj" />
   </ItemGroup>

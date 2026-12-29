@@ -13,6 +13,7 @@ internal sealed class IconRenderer
     private readonly ZipArchive archive;
     private readonly ResourceTable table;
     private int layers = 32;
+    private int gradients = 32;
     private int nodes = 2048;
     private long imageBytes = 24 * 1024 * 1024;
 
@@ -61,6 +62,8 @@ internal sealed class IconRenderer
     private bool Draw(SKCanvas canvas, AndroidValue value, int depth)
     {
         if (depth > 8 || layers <= 0) return false;
+        // The framework white background is not stored in the app resource table.
+        if (value.IsRef && value.Data == 0x0106000b) value = new AndroidValue(0x1c, 0xffffffff);
         // Prefer Android's supplied legacy raster over approximating its adaptive mask.
         var candidates = table.Resolve(value).Take(64).OrderBy(v =>
             v.Text?.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) == true ? 1 : 0);
@@ -146,10 +149,20 @@ internal sealed class IconRenderer
                 return Draw(canvas, node["color"], depth + 1);
             case "bitmap":
                 return Draw(canvas, node["src"], depth + 1);
+            case "inset":
+                var inset = node["inset"];
+                if (inset.Type == 0x06) // Android TYPE_FRACTION: signed 24-bit mantissa and 2-bit radix.
+                {
+                    float divisor = ((inset.Data >> 4) & 3) switch { 0 => 1, 1 => 128, 2 => 32768, _ => 8388608 };
+                    float fraction = (unchecked((int)inset.Data) >> 8) / divisor;
+                    if (fraction < 0 || fraction >= 0.5f) return false;
+                    canvas.Translate(Pixels * fraction, Pixels * fraction);
+                    canvas.Scale(1 - 2 * fraction);
+                }
+                goto case "item";
             case "foreground":
             case "background":
             case "item":
-            case "inset":
                 if (Draw(canvas, node["drawable"], depth + 1)) return true;
                 break;
             case "shape":
@@ -162,14 +175,52 @@ internal sealed class IconRenderer
         return result;
     }
 
+    // aapt2 moves inline vector fills into separate binary XML resources.
+    private SKShader LinearFill(AndroidValue value)
+    {
+        if (!value.IsRef || --gradients < 0) return null;
+        var name = table.Resolve(value).Take(64).Select(v => v.Text)
+            .FirstOrDefault(s => s?.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) == true);
+        var entry = name == null ? null : archive.GetEntry(name);
+        const int limit = 256 * 1024;
+        if (entry == null || entry.Length <= 0 || entry.Length > limit || entry.CompressedLength > limit ||
+            (imageBytes -= entry.Length) < 0) return null;
+        var gradient = AndroidXml.Read(PackageReader.Bytes(entry, limit));
+        int count = gradient.Children.Count;
+        if (gradient.Name != "gradient" || gradient["type"].Data != 0 || count < 2 || count > 64 ||
+            (nodes -= count + 1) < 0) return null;
+
+        var start = new SKPoint(gradient["startX"].Float(), gradient["startY"].Float());
+        var end = new SKPoint(gradient["endX"].Float(), gradient["endY"].Float());
+        if (start == end || !Finite(start.X) || !Finite(start.Y) || !Finite(end.X) || !Finite(end.Y)) return null;
+        var colors = new SKColor[count];
+        var offsets = new float[count];
+        for (int i = 0; i < count; i++)
+        {
+            var item = gradient.Children[i];
+            float offset = item["offset"].Float(float.NaN);
+            if (item.Name != "item" || !(offset >= 0 && offset <= 1) || (i > 0 && offset < offsets[i - 1]) ||
+                Color(item["color"]) is not SKColor color) return null;
+            colors[i] = color;
+            offsets[i] = offset;
+        }
+        return SKShader.CreateLinearGradient(start, end, colors, offsets, SKShaderTileMode.Clamp);
+
+        static bool Finite(float f) => !float.IsNaN(f) && !float.IsInfinity(f);
+    }
+
     private bool PaintPath(SKCanvas canvas, SKPath path, AndroidXml node, bool stroke)
     {
-        var color = Color(node[stroke ? "strokeColor" : "fillColor"]);
+        var value = node[stroke ? "strokeColor" : "fillColor"];
+        var solid = Color(value);
+        using var fill = !stroke && !solid.HasValue ? LinearFill(value) : null;
+        if (!solid.HasValue && fill == null) return false;
+        var color = solid ?? SKColors.White;
         float width = node["strokeWidth"].Float();
-        if (!color.HasValue || (stroke && !(width > 0))) return false;
+        if (stroke && !(width > 0)) return false;
         float alpha = Math.Min(1, Math.Max(0, node[stroke ? "strokeAlpha" : "fillAlpha"].Float(1)));
         using var paint = new SKPaint {
-            IsAntialias = true, Color = color.Value.WithAlpha((byte)(color.Value.Alpha * alpha)),
+            IsAntialias = true, Shader = fill, Color = color.WithAlpha((byte)(color.Alpha * alpha)),
             Style = stroke ? SKPaintStyle.Stroke : SKPaintStyle.Fill, StrokeWidth = width
         };
         canvas.DrawPath(path, paint);

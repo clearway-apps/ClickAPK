@@ -95,11 +95,18 @@ func makeStringPool(_ strings: [String]) -> Data {
 
 func makeMinimalAXML(
     strings: [String],
+    containerDepth: Int = 1,
     elements: [(nameIdx: Int32, attributes: [(nameIdx: Int32, rawValueIdx: Int32, dataType: UInt8, data: UInt32)])]
 ) -> Data {
     let spChunk = makeStringPool(strings)
     var elemChunks = Data()
-    for elem in elements {
+    // The first elements are nested containers. The remaining leaves are siblings.
+    func endElement(_ nameIdx: Int32) {
+        appendUInt16(&elemChunks, 0x0103)
+        appendUInt16(&elemChunks, 16)
+        for word: UInt32 in [24, 1, .max, .max, UInt32(bitPattern: nameIdx)] { appendUInt32(&elemChunks, word) }
+    }
+    for (index, elem) in elements.enumerated() {
         let elemHeaderSize: UInt16 = 16
         let attrStart: UInt16 = 20
         let attrSize: UInt16 = 20
@@ -129,7 +136,9 @@ func makeMinimalAXML(
             elemChunks.append(attr.dataType)
             appendUInt32(&elemChunks, attr.data)
         }
+        if index >= containerDepth { endElement(elem.nameIdx) }
     }
+    for elem in elements.prefix(containerDepth).reversed() { endElement(elem.nameIdx) }
 
     let totalSize = UInt32(8 + spChunk.count + elemChunks.count)
     var out = Data()
@@ -142,7 +151,7 @@ func makeMinimalAXML(
 }
 
 // One TYPE_STRING resource (0x7f010000) with a compact ResTable_entry per configuration.
-func makeStringResourceTable(_ variants: [(density: UInt16, value: String, sdk: UInt16)]) -> Data {
+func makeStringResourceTable(_ variants: [(density: UInt16, value: String, sdk: UInt16)], locales: [String] = []) -> Data {
     let strings = makeStringPool(variants.map(\.value))
     var types = Data()
     for (index, variant) in variants.enumerated() {
@@ -154,7 +163,9 @@ func makeStringResourceTable(_ variants: [(density: UInt16, value: String, sdk: 
         appendUInt32(&types, 52) // entriesStart
         appendUInt32(&types, 28) // ResTable_config size
         appendUInt32(&types, 0) // MCC and MNC
-        appendUInt32(&types, 0) // locale
+        let locale = locales.isEmpty ? [] : Array(locales[index].utf8)
+        types.append(contentsOf: locale)
+        types.append(Data(count: 4 - locale.count))
         appendUInt16(&types, 0) // orientation and touchscreen
         appendUInt16(&types, variant.density)
         appendUInt32(&types, 0) // keyboard, navigation and input flags
@@ -295,6 +306,22 @@ runTest("wirelessAddressNormalization") {
     assertEqual(ADBService.normalizeWirelessAddress("   "), "")
 }
 
+runTest("languageFollowsFirstPreferredLanguageOrExplicitChoice") {
+    for preferred in ["zh", "zh-Hans-CN", "zh-Hant-TW", "zh_CN", "ZH-hk"] {
+        assertEqual(AppLanguage.system.resolved(preferredLanguages: [preferred, "en"]), .simplifiedChinese)
+        assertEqual(AppLanguage.english.resolved(preferredLanguages: [preferred]), .english)
+    }
+    for preferred in ["en-US", "fr", "de-DE", "ja-JP", ""] {
+        assertEqual(AppLanguage.system.resolved(preferredLanguages: [preferred, "zh"]), .english)
+        assertEqual(AppLanguage.simplifiedChinese.resolved(preferredLanguages: [preferred]), .simplifiedChinese)
+    }
+    assertEqual(AppLanguage.system.resolved(preferredLanguages: []), .english)
+    assertEqual(ADBSourceKind.bundled("/test").badgeText, AppLanguage.isChinese ? "内置 ADB" : "Bundled ADB")
+    let failure = ADBService.classifyFailure(output: "Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]")
+    assertEqual(failure.kind, .insufficientStorage)
+    assertEqual(failure.summary, AppLanguage.isChinese ? "设备存储空间不足" : "Not enough storage on the device.")
+}
+
 runTest("parseAapt2BadgingWithSdkAndBestIcon") {
     let sample = """
     package: name='com.example.sample' versionCode='105' versionName='1.5.0' compileSdkVersion='35'
@@ -311,8 +338,29 @@ runTest("parseAapt2BadgingWithSdkAndBestIcon") {
     assertEqual(meta.packageName, "com.example.sample")
     assertEqual(meta.minSdkVersion, "24")
     assertEqual(meta.targetSdkVersion, "35")
-    assertEqual(meta.appLabel, "示例应用")
+    assertEqual(meta.appLabel, AppLanguage.isChinese ? "示例应用" : "Sample App")
+    let translated = APKParser.parseAapt2BadgingOutput(sample + "\napplication-label-en:'English title'")
+    assertEqual(translated.appLabel, AppLanguage.isChinese ? "示例应用" : "English title")
     assertEqual(meta.iconPath, "res/mipmap-xxxhdpi-v4/ic_launcher.webp")
+}
+
+runTest("localizedAPKLabelsPreserveNeutralVersionStrings") {
+    let id: UInt32 = 0x7f010000
+    let resources = makeStringResourceTable([
+        (0, "Default", 0), (0, "地区", 0), (0, "中文", 0),
+        (0, "English", 0), (0, "简体", 0)
+    ], locales: ["", "zhTW", "zh", "en", "zhCN"])
+    let table = AndroidResourceTable(data: resources)
+    assertEqual(table?.resolveBestString(for: id), "Default")
+    assertEqual(table?.resolveBestString(for: id, language: .simplifiedChinese), "简体")
+    assertEqual(table?.resolveBestString(for: id, language: .english), "English")
+    let fallback = AndroidResourceTable(data: makeStringResourceTable(
+        [(0, "LanView", 0), (0, "映窗", 0)], locales: ["", "zh"]))
+    assertEqual(fallback?.resolveBestString(for: id, language: .english), "LanView")
+    assertEqual(fallback?.resolveBestString(for: id, language: .simplifiedChinese), "映窗")
+    let apk = APKInfo(fileURL: URL(fileURLWithPath: "/tmp/fixture.apk"), fileName: "fixture.apk",
+                      fileSizeBytes: 1, localizedLabels: [.english: "LanView", .simplifiedChinese: "映窗"])
+    assertEqual(apk.displayTitle, AppLanguage.isChinese ? "映窗" : "LanView")
 }
 
 runTest("drawableDensityFromResourceTable") {
@@ -342,6 +390,55 @@ runTest("drawableDensityFromResourceTable") {
         assertEqual(path, "res/custom.webp", "Custom densities must outrank lower standard densities")
     } else {
         assertTrue(false, "Expected a custom-density raster")
+    }
+}
+
+runTest("adaptiveIconWithInsetAndGradientResource") {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("clickapk-gradient-\(UUID())")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+
+    // A square filling the vector viewport, inset by 25% on all sides.
+    let icon = makeMinimalAXML(
+        strings: ["adaptive-icon", "foreground", "inset", "vector", "path",
+                  "pathData", "M0,0 H24 V24 H0 Z", "fillColor", "viewportWidth", "viewportHeight"],
+        containerDepth: 4, elements: [
+            (0, []), (1, []), (2, [(2, -1, 0x06, 0x20000030)]),
+            (3, [(8, -1, 0x04, Float(24).bitPattern), (9, -1, 0x04, Float(24).bitPattern)]),
+            (4, [(5, 6, 0x03, 6), (7, -1, 0x01, 0x7f010000)])
+        ])
+    try icon.write(to: dir.appendingPathComponent("icon.xml"))
+    let table = AndroidResourceTable(data: makeStringResourceTable([(0, "gradient.xml", 0)]))
+    let stops = makeMinimalAXML(strings: ["gradient", "endX", "item", "offset", "color"], elements: [
+        (0, [(1, -1, 0x04, Float(24).bitPattern)]),
+        (2, [(3, -1, 0x04, 0), (4, -1, 0x1c, 0xffff0000)]),
+        (2, [(3, -1, 0x04, Float(0.5).bitPattern), (4, -1, 0x1c, 0xff00ff00)]),
+        (2, [(3, -1, 0x04, Float(1).bitPattern), (4, -1, 0x1c, 0xff0000ff)])
+    ])
+    let endpoints = makeMinimalAXML(strings: ["gradient", "endX", "startColor", "endColor"], elements: [
+        (0, [(1, -1, 0x04, Float(24).bitPattern), (2, -1, 0x1c, 0xffff0000), (3, -1, 0x1c, 0xff0000ff)])
+    ])
+    for (name, gradient) in [("stops", stops), ("endpoints", endpoints)] {
+        try gradient.write(to: dir.appendingPathComponent("gradient.xml"))
+        let file = dir.appendingPathComponent(name + ".apk")
+        try makeZip(at: file, workingDir: dir, entries: ["icon.xml", "gradient.xml"])
+        guard let image = APKIconRenderer.renderIconImage(from: file, manifest: ManifestMetadata(iconPath: "icon.xml"),
+                                                         size: 96, resourceTable: table),
+              image.width == 96, image.height == 96, image.bitsPerPixel == 32,
+              let rgba = image.dataProvider?.data as Data? else {
+            assertTrue(false, "Expected rendered adaptive icon with gradient \(name)")
+            continue
+        }
+        // Compare channels rather than exact RGB bytes, which vary with the display profile.
+        func pixel(_ x: Int) -> (r: UInt8, g: UInt8, b: UInt8) {
+            let i = 48 * image.bytesPerRow + x * 4
+            return (rgba[i], rgba[i + 1], rgba[i + 2])
+        }
+        let edge = pixel(1), left = pixel(22), center = pixel(48), right = pixel(73)
+        assertTrue(min(edge.r, edge.g, edge.b) > 230, "Inset leaves a white border")
+        assertTrue(left.r > left.b && right.b > right.r, "Red to blue gradient")
+        assertTrue(name == "stops" ? center.g > max(center.r, center.b) : center.g < min(center.r, center.b),
+                   "Correct center color for \(name)")
     }
 }
 
@@ -435,7 +532,7 @@ runTest("quickLookSharedPackageFixtures") {
     let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("../../../windows/tests/Packages/Fixtures").standardizedFileURL
     for (kind, count, package, label, version) in [
-        (PackageKind.apk, 1, "dev.clickapk.fixture", "Click 测试", "4.2.0"),
+        (PackageKind.apk, 1, "dev.clickapk.fixture", AppLanguage.isChinese ? "安装示例" : "Click 测试", "4.2.0"),
         (.apks, 22, "dev.clickapk.fixture", "Click 测试", "4.2.0"),
         (.xapk, 1, "dev.clickapk.obbfixture", "ClickAPK OBB Test", "4.2")
     ] {

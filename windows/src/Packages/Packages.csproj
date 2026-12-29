@@ -8,6 +8,7 @@
     <SkiaVersion>3.119.4</SkiaVersion>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/Localization.cs" Link="Localization.cs" />
     <PackageReference Include="SkiaSharp" Version="$(SkiaVersion)" />
   </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">

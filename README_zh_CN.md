@@ -15,12 +15,12 @@
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="snapshots/quick-look-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="snapshots/quick-look.png">
-    <img src="snapshots/quick-look.png" width="540" alt="访达快速查看示例，显示「纸飞机」APK 的图标、包名、版本、大小和 Android SDK 级别">
+    <source media="(prefers-color-scheme: dark)" srcset="snapshots/quick-look-zh-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="snapshots/quick-look-zh.png">
+    <img src="snapshots/quick-look-zh.png" width="540" alt="访达「快速查看」中的映窗（LanView）APK，显示应用图标、文件大小、包名、版本和 Android SDK 级别">
   </picture>
 </p>
-<p align="center"><em>访达「快速查看」示例，使用「纸飞机」测试安装包。应用界面目前为简体中文。</em></p>
+<p align="center"><em>在访达中快速查看由 Clearway 开发的<a href="https://clearway.cc.cd/lanview/">映窗（LanView）</a>安装包。</em></p>
 
 ## 下载
 
@@ -40,6 +40,8 @@ ClickAPK 支持 **macOS 13 及以上版本**。目前请先[从源码构建](#�
 [Windows 测试版](windows/README.md)为独立工程，目前仅提供源码，暂无安装包下载。
 
 ## 快速上手
+
+macOS 和 Windows 版默认跟随系统语言。中文系统显示简体中文，其他系统显示英文。可在 Mac 的「设置 → 语言」或 Windows 的「设置 → 界面语言」中手动切换。重新打开访达的「快速查看」或 Windows 资源管理器的预览窗格即可查看切换效果。Windows 便携版单独保存语言设置。
 
 1. **打开 ClickAPK**。如果使用 DMG，将 ClickAPK 拖入「应用程序」，推出磁盘映像，再从「应用程序」启动。
 2. **预览安装包**。在访达选中 `.apk`、`.apks` 或 `.xapk` 文件，按**空格键**查看包名、版本、图标和可用的 SDK 信息。快速查看只读取本机文件，无需连接手机，不调用 ADB，也不会触发安装。若只看到通用图标，可检查[系统设置中的「快速查看」扩展](https://support.apple.com/zh-cn/guide/mac-help/mtusr003/mac)。

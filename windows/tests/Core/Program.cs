@@ -1,3 +1,4 @@
+using System.Globalization;
 using System;
 using System.Linq;
 using ClickAPK.Core;
@@ -57,4 +58,13 @@ Check(!selection.Targets(q).Any(),"new connection cancels stale manual selection
 q.Pin(phone);
 q.Refresh(new[]{other});
 Check(!selection.Targets(q).Any(),"pin never falls back to a different phone");
+var originalLanguage = CultureInfo.CurrentUICulture;
+try
+{
+    CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("zh-CN");
+    Check(a.Status == "安装成功" && Job.StatusFor(Stage.Confirm) == "等待确认", "Chinese queue and history labels");
+    CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+    Check(a.Status == "Installed" && Job.StatusFor(Stage.Confirm) == "Awaiting confirmation", "English labels on existing jobs");
+}
+finally { CultureInfo.CurrentUICulture = originalLanguage; }
 Console.WriteLine($"{n} queue checks passed.");

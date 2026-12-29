@@ -12,13 +12,14 @@ public final class APKPreviewViewController: NSViewController, QLPreviewingContr
     }
 
     public func preparePreviewOfFile(at url: URL, completionHandler handler: @escaping (Error?) -> Void) {
+        AppLanguage.refreshForPreview()
         // Quick Look calls on the main thread. Read and close the archive before showing the view.
         DispatchQueue.global(qos: .userInitiated).async {
             let package = APKParser.parseForPreview(url: url, iconPixelSize: 256)
             let size = FileStamp.capture(for: url)?.size
             DispatchQueue.main.async {
                 let content = PackagePreview(package: package, fileName: url.lastPathComponent, fileSize: size)
-                let host = NSHostingView(rootView: content)
+                let host = NSHostingView(rootView: content.environment(\.locale, AppLanguage.locale))
                 let bounds = self.view.bounds
                 host.sizingOptions = []
                 host.frame = bounds
@@ -44,12 +45,12 @@ private struct PackagePreview: View {
 
     private var fields: [(label: String, value: String?)] {
         var rows: [(String, String?)] = [
-            ("包名", package.packageName),
-            ("版本号", package.versionName),
-            ("版本代码", package.versionCode)
+            (L("包名", "Package name"), package.packageName),
+            (L("版本号", "Version"), package.versionName),
+            (L("版本代码", "Version code"), package.versionCode)
         ]
-        if let min = package.minSdkVersion { rows.append(("最低 SDK", "API \(min)")) }
-        if let target = package.targetSdkVersion { rows.append(("目标 SDK", "API \(target)")) }
+        if let min = package.minSdkVersion { rows.append((L("最低 SDK", "Minimum SDK"), "API \(min)")) }
+        if let target = package.targetSdkVersion { rows.append((L("目标 SDK", "Target SDK"), "API \(target)")) }
         return rows
     }
 
@@ -90,7 +91,9 @@ private struct PackagePreview: View {
             if hasMetadata {
                 metadata
             } else {
-                Label("无法读取应用信息，安装包可能不完整或格式不受支持。", systemImage: "info.circle")
+                Label(L("无法读取应用信息，安装包可能不完整或格式不受支持。",
+                        "Unable to read app details. The package may be incomplete or unsupported."),
+                      systemImage: "info.circle")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -121,7 +124,7 @@ private struct PackagePreview: View {
                     .font(.system(size: 12, weight: .medium))
                     .lineLimit(1)
             } else if !hasMetadata {
-                Text("无法读取应用信息").font(.caption).foregroundStyle(.secondary)
+                Text(L("无法读取应用信息", "App details unavailable")).font(.caption).foregroundStyle(.secondary)
             }
         }
         .multilineTextAlignment(.center)
@@ -155,10 +158,10 @@ private struct PackagePreview: View {
                 .padding(.vertical, 3)
                 .background(Color.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
             if let fileSize {
-                Text(verbatim: ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file))
+                Text(verbatim: fileSize.formatted(.byteCount(style: .file).locale(AppLanguage.locale)))
             }
             if package.splitCount > 1 {
-                Text("·  \(package.splitCount) 个分包")
+                Text(L("·  \(package.splitCount) 个分包", "·  \(package.splitCount) splits"))
             }
         }
         .foregroundStyle(.secondary)

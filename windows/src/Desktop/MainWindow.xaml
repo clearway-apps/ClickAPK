@@ -52,11 +52,11 @@
    <DockPanel LastChildFill="False">
     <Image x:Name="AppMark" Width="36" Height="36" Margin="0,0,11,0"/>
     <TextBlock Text="ClickAPK" FontWeight="Bold" FontSize="21" VerticalAlignment="Center" />
-    <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Click="OpenSettings" VerticalAlignment="Center" ToolTip="配置 ADB 和文件关联">
-     <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" FontSize="16" Margin="0,1,7,0"/><TextBlock Text="设置"/></StackPanel>
+    <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Click="OpenSettings" VerticalAlignment="Center" ToolTip="{DynamicResource SettingsTip}">
+     <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" FontSize="16" Margin="0,1,7,0"/><TextBlock Text="{DynamicResource SettingsTitle}"/></StackPanel>
     </Button>
     <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Margin="0,0,14,0" VerticalAlignment="Center" Click="ShowHistory">
-     <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE81C;" FontSize="16" Margin="0,1,7,0"/><TextBlock Text="安装历史"/></StackPanel>
+     <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE81C;" FontSize="16" Margin="0,1,7,0"/><TextBlock Text="{DynamicResource HistoryTitle}"/></StackPanel>
     </Button>
    </DockPanel>
   </Border>
@@ -65,13 +65,13 @@
    <Border Background="White" BorderBrush="#DEE6EA" BorderThickness="0,0,1,0" Padding="18,18,18,20">
     <DockPanel>
      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,14">
-      <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" FontFamily="Segoe MDL2 Assets" Content="&#xE72C;" FontSize="15" ToolTip="刷新设备" Click="RefreshClicked" />
-      <TextBlock x:Name="DevicesTitle" Text="目标设备" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+      <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" FontFamily="Segoe MDL2 Assets" Content="&#xE72C;" FontSize="15" ToolTip="{DynamicResource RefreshDevices}" Click="RefreshClicked" />
+      <TextBlock x:Name="DevicesTitle" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
      </DockPanel>
      <Button DockPanel.Dock="Bottom" Click="Wireless" Margin="0,12,0,0" Padding="10,9">
-      <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE701;" FontSize="16" Margin="0,0,8,0"/><TextBlock Text="无线连接与配对"/></StackPanel>
+      <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE701;" FontSize="16" Margin="0,0,8,0"/><TextBlock Text="{DynamicResource WirelessTitle}"/></StackPanel>
      </Button>
-     <Button DockPanel.Dock="Bottom" x:Name="UnpinButton" Margin="0,12,0,0" Visibility="Collapsed" Click="Unpin" Content="取消固定设备"/>
+     <Button DockPanel.Dock="Bottom" x:Name="UnpinButton" Margin="0,12,0,0" Visibility="Collapsed" Click="Unpin" Content="{DynamicResource UnpinDevice}"/>
      <TextBlock DockPanel.Dock="Bottom" x:Name="DeviceHint" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,12,0,0" LineHeight="19"/>
      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel x:Name="DeviceRows"/>
@@ -84,19 +84,19 @@
     </Grid.RowDefinitions>
     <Border Grid.Row="0" Background="#E5F4EF" BorderBrush="#B5DCD0" BorderThickness="1" CornerRadius="12" Padding="20,21">
      <DockPanel>
-      <Button DockPanel.Dock="Right" Style="{StaticResource Accent}" VerticalAlignment="Center" Content="选择安装包" ToolTip="Ctrl + O" Click="OpenFiles" />
+      <Button DockPanel.Dock="Right" Style="{StaticResource Accent}" VerticalAlignment="Center" Content="{DynamicResource ChooseFiles}" ToolTip="Ctrl + O" Click="OpenFiles" />
       <TextBlock FontFamily="Segoe MDL2 Assets" Foreground="#087B64" Text="&#xE7B8;" FontSize="30" VerticalAlignment="Center" Margin="0,0,16,0"/>
       <StackPanel VerticalAlignment="Center">
-       <TextBlock Text="拖放安装包到此处" FontWeight="SemiBold" FontSize="17"/>
-       <TextBlock Text="APK  ·  APKS  ·  XAPK     支持多选" Style="{StaticResource Caption}" Margin="0,6,0,0"/>
+       <TextBlock Text="{DynamicResource DropTitle}" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="17"/>
+       <TextBlock Text="{DynamicResource DropHelp}" TextWrapping="Wrap" Style="{StaticResource Caption}" Margin="0,6,0,0"/>
       </StackPanel>
      </DockPanel>
     </Border>
     <Border x:Name="PendingBox" Visibility="Collapsed" Grid.Row="1" CornerRadius="9" BorderThickness="1"
             Background="#FFFAEB" BorderBrush="#F2D499" Padding="12,12" Margin="0,14,0,0">
      <DockPanel>
-      <Button Content="取消" DockPanel.Dock="Right" VerticalAlignment="Center" Click="DiscardPending" Margin="8,0,0,0"/>
-      <Button x:Name="ConfirmPending" Content="确认安装" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource Accent}" Click="AcceptPending"/>
+      <Button Content="{DynamicResource Cancel}" DockPanel.Dock="Right" VerticalAlignment="Center" Click="DiscardPending" Margin="8,0,0,0"/>
+      <Button x:Name="ConfirmPending" Content="{DynamicResource ConfirmInstall}" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource Accent}" Click="AcceptPending"/>
       <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
        <TextBlock x:Name="PendingName" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
        <TextBlock x:Name="PendingWhy" FontSize="12" Margin="0,4,0,0" Foreground="#7A531C" TextWrapping="Wrap"/>
@@ -104,8 +104,8 @@
      </DockPanel>
     </Border>
     <DockPanel Grid.Row="2" Margin="0,17,0,12">
-     <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Click="ClearFinished" Content="清除已完成" />
-     <TextBlock x:Name="QueueTitle" Text="安装队列" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="16"/>
+     <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Click="ClearFinished" Content="{DynamicResource ClearFinished}" />
+     <TextBlock x:Name="QueueTitle" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="16"/>
     </DockPanel>
     <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
      <StackPanel x:Name="JobRows"/>
@@ -116,7 +116,7 @@
    <DockPanel>
     <TextBlock DockPanel.Dock="Right" x:Name="VersionLabel" Style="{StaticResource Caption}" Margin="16,0,0,0"/>
     <Ellipse x:Name="Indicator" VerticalAlignment="Center" Fill="#C18B19" Width="8" Height="8" Margin="0,0,8,0"/>
-    <TextBlock x:Name="StatusLine" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="正在查找 ADB…"/>
+    <TextBlock x:Name="StatusLine" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis"/>
    </DockPanel>
   </Border>
  </Grid>

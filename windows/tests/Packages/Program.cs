@@ -1,3 +1,4 @@
+using System.Globalization;
 using ClickAPK.Packages;
 using SkiaSharp;
 using System;
@@ -56,13 +57,37 @@ static class Program
         finally { Directory.Delete(Temp, true); }
     }
 
+    private static string EmptyPackageError()
+    {
+        try { PackageReader.Prepare(Array.Empty<string>(), Temp, Arm); }
+        catch (InvalidDataException ex) { return ex.Message; }
+        throw new Exception("Accepted empty package list");
+    }
+
     private static void Run()
     {
+        var originalLanguage = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("zh-CN");
+            Check(EmptyPackageError() == "没有可安装的文件。", "Chinese package error");
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+            Check(EmptyPackageError() == "No files to install.", "English package error independent of Android locale");
+        }
+        finally { CultureInfo.CurrentUICulture = originalLanguage; }
         string apk = Path.Combine(AppContext.BaseDirectory, "Fixtures", "fixture.apk");
         string apks = apk + "s";
         var info = PackageReader.Read(apk);
         Check(info.PackageName == Package && info.SplitName == null, "binary manifest package identity");
-        Check(info.Label == "Click 测试" && info.VersionName == "4.2.0" && info.VersionCode == 42, "compact resource table and version");
+        try
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("zh-CN");
+            Check(info.Label == "安装示例", "Chinese app name from compact resources");
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+            Check(info.Label == "Click 测试", "same app falls back to the default name without an English resource");
+        }
+        finally { CultureInfo.CurrentUICulture = originalLanguage; }
+        Check(info.VersionName == "4.2.0" && info.VersionCode == 42, "compact resource table and version");
         Check(info.MinSdk == 26 && info.TargetSdk == 35, "SDK levels");
         Check(info.Icon != null, "adaptive vector icon present");
         using (var image = SKBitmap.Decode(info.Icon))

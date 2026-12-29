@@ -1,4 +1,5 @@
 import SwiftUI
+import ClickAPKCore
 
 struct WirelessADBView: View {
     @ObservedObject var viewModel: InstallerViewModel
@@ -12,10 +13,10 @@ struct WirelessADBView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Label("无线 ADB 连接", systemImage: "wifi")
+                Label(L("无线 ADB 连接", "Wireless ADB"), systemImage: "wifi")
                     .font(.headline)
                 Spacer()
-                Button("完成") {
+                Button(L("完成", "Done")) {
                     dismiss()
                 }
                 .buttonStyle(.bordered)
@@ -23,16 +24,16 @@ struct WirelessADBView: View {
                 .keyboardShortcut(.cancelAction)
             }
 
-            GroupBox("快速连接设备（adb connect）") {
+            GroupBox(L("快速连接设备（adb connect）", "Connect to a Device (adb connect)")) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) {
-                        TextField("例如 192.168.1.25:5555（不填端口默认 5555）", text: $connectAddress)
+                        TextField(L("例如 192.168.1.25:5555（不填端口默认 5555）", "192.168.1.25:5555 (default port 5555)"), text: $connectAddress)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(.body, design: .monospaced))
                             .onSubmit {
                                 viewModel.connectWireless(address: connectAddress)
                             }
-                        Button("连接") {
+                        Button(L("连接", "Connect")) {
                             viewModel.connectWireless(address: connectAddress)
                         }
                         .buttonStyle(.borderedProminent)
@@ -55,7 +56,7 @@ struct WirelessADBView: View {
             }
 
             if !viewModel.recentWirelessEndpoints.isEmpty {
-                GroupBox("最近连接") {
+                GroupBox(L("最近连接", "Recent Connections")) {
                     VStack(spacing: 6) {
                         ForEach(viewModel.recentWirelessEndpoints, id: \.self) { endpoint in
                             let isConnected = viewModel.readyDevices.contains { $0.serial == endpoint }
@@ -67,13 +68,13 @@ struct WirelessADBView: View {
                                     .font(.system(.caption, design: .monospaced))
                                 Spacer()
                                 if isConnected {
-                                    Button("断开") {
+                                    Button(L("断开", "Disconnect")) {
                                         viewModel.disconnectWireless(address: endpoint)
                                     }
                                     .buttonStyle(.bordered)
                                     .controlSize(.mini)
                                 } else {
-                                    Button("连接") {
+                                    Button(L("连接", "Connect")) {
                                         connectAddress = endpoint
                                         viewModel.connectWireless(address: endpoint)
                                     }
@@ -88,6 +89,7 @@ struct WirelessADBView: View {
                                 }
                                 .buttonStyle(.borderless)
                                 .foregroundStyle(.secondary)
+                                .help(L("从最近连接中移除", "Remove from Recent Connections"))
                             }
                         }
                     }
@@ -95,21 +97,22 @@ struct WirelessADBView: View {
                 }
             }
 
-            DisclosureGroup("Android 11+ 无线调试首次配对（adb pair）", isExpanded: $showPairingSection) {
+            DisclosureGroup(L("Android 11+ 无线调试首次配对（adb pair）", "Pair a Device on Android 11 or Later (adb pair)"), isExpanded: $showPairingSection) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("在手机「开发者选项 → 无线调试 → 使用配对码配对设备」中查看配对地址和 6 位配对码，配对后再使用上方端口连接。")
+                    Text(L("在手机「开发者选项 → 无线调试 → 使用配对码配对设备」中查看配对地址和 6 位配对码，配对后再使用上方端口连接。", "On your device, go to Developer options → Wireless debugging → Pair device with pairing code. Enter the pairing address and six-digit code below. Then use the connection port shown on the Wireless debugging screen to connect above."))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     HStack(spacing: 8) {
-                        TextField("IP:配对端口", text: $pairAddress)
+                        TextField(L("IP:配对端口", "IP:pairing port"), text: $pairAddress)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(.caption, design: .monospaced))
-                        TextField("6 位配对码", text: $pairCode)
+                        TextField(L("6 位配对码", "6-digit code"), text: $pairCode)
                             .textFieldStyle(.roundedBorder)
                             .font(.system(.caption, design: .monospaced))
                             .frame(width: 110)
-                        Button("配对") {
+                        Button(L("配对", "Pair")) {
                             viewModel.pairWireless(address: pairAddress, code: pairCode)
                         }
                         .buttonStyle(.bordered)
@@ -121,6 +124,6 @@ struct WirelessADBView: View {
             .font(.caption.weight(.medium))
         }
         .padding(18)
-        .frame(width: 460)
+        .frame(width: 490)
     }
 }

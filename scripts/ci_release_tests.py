@@ -13,6 +13,22 @@ import rehearse_macos as local
 
 
 class ProductTests(unittest.TestCase):
+    def test_quick_look_language_access(self):
+        mac = local.ROOT / ci.RESOURCES
+        for filename in ci.PLISTS:
+            info = plistlib.loads((mac / filename).read_bytes())
+            self.assertEqual(info["CFBundleDevelopmentRegion"], "en")
+            self.assertCountEqual(info["CFBundleLocalizations"], ["en", "zh-Hans"])
+
+        sandbox = {"com.apple.security.app-sandbox": True}
+        self.assertEqual(plistlib.loads((mac / "QuickLook.entitlements").read_bytes()), sandbox)
+        self.assertEqual(plistlib.loads((mac / "Preview.entitlements").read_bytes()), {
+            **sandbox,
+            "com.apple.security.temporary-exception.shared-preference.read-only": [
+                "com.clickapk.installer.language"
+            ],
+        })
+
     def test_desktop_product_names(self):
         mac = local.ROOT / ci.RESOURCES
         app = plistlib.loads((mac / "Info.plist").read_bytes())

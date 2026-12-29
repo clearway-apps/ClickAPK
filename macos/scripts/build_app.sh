@@ -98,6 +98,7 @@ EXT_FLAGS=(-O -parse-as-library -application-extension
 swiftc "${EXT_FLAGS[@]}" -whole-module-optimization \
     -module-name ClickAPKCore -emit-module -emit-object \
     -emit-module-path "${TMP_WORK_DIR}/ClickAPKCore.swiftmodule" \
+    "${MACOS_DIR}/Sources/ClickAPKCore/Services/AppLanguage.swift" \
     "${MACOS_DIR}/Sources/ClickAPKCore/Models/Models.swift" \
     "${MACOS_DIR}/Sources/ClickAPKCore/Services/APKParser.swift" \
     "${MACOS_DIR}/Sources/ClickAPKCore/Services/APKIconRenderer.swift" \
@@ -132,7 +133,9 @@ for type in "${EXTENSIONS[@]}"; do
         cp "${TMP_WORK_DIR}/${format}DocumentIcon.iconset/icon_512x512.png" "${bundle}/Contents/Resources/${format}.png"
     done
     lipo "$bundle/Contents/MacOS/$name" -verify_arch "$ARCH"
-    sign_component "${bundle}" --entitlements "${MACOS_DIR}/Resources/QuickLook.entitlements"
+    permissions="${MACOS_DIR}/Resources/QuickLook.entitlements"
+    if [[ "$type" == Preview ]]; then permissions="${MACOS_DIR}/Resources/Preview.entitlements"; fi
+    sign_component "${bundle}" --entitlements "$permissions"
 done
 
 RESOURCES="$STAGING_BUNDLE/Contents/Resources"

@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using ClickAPK.Core;
 using ClickAPK.Adb;
+using static ClickAPK.Localization;
 
 namespace ClickAPK.Desktop;
 
@@ -55,47 +56,56 @@ public partial class MainWindow
     void Render()
     {
         RenderDevices();
+        var fault=Fault;
         Indicator.Fill=Paint(fault!=""?"#C54536":queue.Ready.Any()?"#099978":"#B88B22");
-        StatusLine.Text = loading>0 ? "正在暂存并解析安装包…" : fault!=""?fault :
-            $"ADB  ·  {adbPath}     {queue.Ready.Length} 台设备就绪";
+        int count=queue.Ready.Length;
+        StatusLine.Text = loading>0 ? T("正在暂存并解析安装包…","Preparing and reading packages…") : fault!=""?fault :
+            $"ADB  ·  {adbPath}     " + T($"{count} 台设备就绪",count==1?"1 device ready":$"{count} devices ready");
         StatusLine.ToolTip=StatusLine.Text;
         PendingBox.Visibility=pending.Count>0?Visibility.Visible:Visibility.Collapsed;
         if (pending.Count>0)
         {
-            PendingName.Text=pending[0].Title+(pending.Count>1?$" 等 {pending.Count} 个应用":"");
+            PendingName.Text=pending[0].Title+(pending.Count>1?T($" 等 {pending.Count} 个应用",$" + {pending.Count-1} more"):"");
             PendingName.ToolTip=string.Join("\n",pending.Select(s=>s.Title+"  ("+s.Info.VersionCode+")"));
             var targets=Targets();
             ConfirmPending.IsEnabled=targets.Length>0 && fault=="";
-            PendingWhy.Text=targets.Length>0?"确认安装到 "+string.Join("、",targets.Select(d=>d.DisplayName)):
-                queue.Pinned!=null?"固定设备未就绪，请连接原设备或取消固定":
-                (queue.Ready.Length>1 || selected.Manual && queue.Ready.Length>0)?"在左侧勾选目标设备，再确认安装":"连接设备后，请在此处确认安装";
+            PendingWhy.Text=targets.Length>0?T("确认安装到 ","Install on ")+string.Join(T("、",", "),targets.Select(d=>d.DisplayName)):
+                queue.Pinned!=null?T("固定设备未就绪，请连接原设备或取消固定","Reconnect the pinned device or unpin it."):
+                (count>1 || selected.Manual && count>0)
+                    ? T("在左侧勾选目标设备，再确认安装","Select devices on the left, then confirm.")
+                    : T("连接设备后，请在此处确认安装","Connect a device, then confirm here.");
         }
         var pendingCount=queue.Rows.Count(j=>!j.Finished);
-        QueueTitle.Text = "安装队列"+(pendingCount>0?$"  ·  {pendingCount} 项未完成":"");
+        QueueTitle.Text = T("安装队列","Install queue")+(pendingCount>0?T($"  ·  {pendingCount} 项未完成",$"  ·  {pendingCount} pending"):"");
         RenderJobs();
     }
 
     string lastDevices;
     void RenderDevices()
     {
+        var fault=Fault;
         var devices=queue.Devices;
         string key=string.Join("\n",devices.Select(d=>$"{d.Serial}|{d.TransportId}|{d.Model}|{d.State}"))+
             $"/{queue.Pinned?.Serial}/{fault}/{readyScan}/{selected.Manual}/{string.Join("|",selected.Serials)}";
         if (key==lastDevices) return;
         lastDevices=key;
-        DevicesTitle.Text="目标设备"+(devices.Length>0?"  ·  "+queue.Ready.Length:"");
+        DevicesTitle.Text=T("目标设备","Target devices")+(devices.Length>0?"  ·  "+queue.Ready.Length:"");
         DeviceRows.Children.Clear();
         UnpinButton.Visibility=queue.Pinned==null?Visibility.Collapsed:Visibility.Visible;
-        DeviceHint.Text=queue.Pinned!=null?"已固定 "+queue.Pinned.DisplayName+"，本次运行有效。":
-            "设备已就绪时，单设备直装，多设备需勾选。点击图钉可固定目标。";
+        DeviceHint.Text=queue.Pinned!=null
+            ? T($"已固定 {queue.Pinned.DisplayName}，本次运行有效。",$"{queue.Pinned.DisplayName} is pinned for this session.")
+            : T("设备已就绪时，单设备直装，多设备需勾选。点击图钉可固定目标。",
+                "One ready device installs automatically. Select targets if several are ready. Use the pin to keep a target.");
         if(devices.Length==0)
         {
             var panel=new StackPanel { Margin=new Thickness(5,36,5,8),HorizontalAlignment=HorizontalAlignment.Center };
             var image=Glyph("\uE8EA",35,"#709596"); image.HorizontalAlignment=HorizontalAlignment.Center;
             panel.Children.Add(image);
-            var title=Label(!readyScan&&fault==""?"正在检测设备":fault==""?"等待设备连接":"ADB 暂不可用",15,"#284659",true);
+            var title=Label(!readyScan&&fault==""?T("正在检测设备","Finding devices"):fault==""?
+                T("等待设备连接","Waiting for a device"):T("ADB 暂不可用","ADB unavailable"),15,"#284659",true);
             title.Margin=new Thickness(0,14,0,8);title.HorizontalAlignment=HorizontalAlignment.Center;panel.Children.Add(title);
-            var help=Label(fault==""?"使用数据线连接手机并开启 USB 调试，或在下方进行无线配对。":fault,13,"#607887");
+            var help=Label(fault==""?T("使用数据线连接手机并开启 USB 调试，或在下方进行无线配对。",
+                "Connect your phone by USB and enable USB debugging, or pair over Wi-Fi below."):fault,13,"#607887");
             help.TextWrapping=TextWrapping.Wrap; help.LineHeight=21;help.MaxWidth=204;help.TextAlignment=TextAlignment.Center;
             panel.Children.Add(help);DeviceRows.Children.Add(panel);
         }
@@ -105,19 +115,19 @@ public partial class MainWindow
             var row=new DockPanel { ToolTip=d.ToString() };
             var pin=ActionButton("",()=>{ if (pinned) queue.Pin(null); else queue.Pin(d); selected.Clear();Render(); });
             pin.Content=Glyph(pinned?"\uE77A":"\uE718",14,pinned?"#087B64":"#617886");
-            pin.Style=(Style)FindResource("Quiet"); pin.ToolTip=pinned?"取消固定":"固定此设备";
+            pin.Style=(Style)FindResource("Quiet"); pin.ToolTip=pinned?T("取消固定","Unpin"):T("固定此设备","Pin this device");
             pin.IsEnabled=d.Ready||pinned;
             DockItem(row,pin,Dock.Right);
             if (queue.Pinned==null && (queue.Ready.Length>1 || selected.Manual) && d.Ready)
             {
-                var box=new CheckBox { IsChecked=selected.Contains(d.Serial),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,9,0), ToolTip="选择 "+d.DisplayName };
+                var box=new CheckBox { IsChecked=selected.Contains(d.Serial),VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,9,0), ToolTip=T("选择 ","Select ")+d.DisplayName };
                 box.Click+=(_,_)=>{ selected.Set(d,box.IsChecked==true);Render(); };
                 DockItem(row,box,Dock.Left);
             }
             var lines=new StackPanel();
             lines.Children.Add(Label(d.DisplayName,14,"#183D43",true));
             if (d.DisplayName!=d.Serial) lines.Children.Add(InfoLine(d.Serial));
-            var state=Label((pinned?"已固定 · ":"")+d.StateLabel,12,d.Ready?"#087B64":"#A66812");
+            var state=Label((pinned?T("已固定 · ","Pinned · "):"")+d.StateLabel,12,d.Ready?"#087B64":"#A66812");
             state.Margin=new Thickness(0,6,0,0);state.TextWrapping=TextWrapping.Wrap;
             lines.Children.Add(state);
             row.Children.Add(lines);
@@ -137,7 +147,7 @@ public partial class MainWindow
         foreach(var build in pending)
         {
             var line=new DockPanel();
-            var cancel=ActionButton("移除",()=>{
+            var cancel=ActionButton(T("移除","Remove"),()=>{
                 if (pending.Remove(build)) build.Dispose();
                 if (pending.Count==0) selected.Clear();
                 lastJobs=null;
@@ -148,7 +158,7 @@ public partial class MainWindow
             var caption=Label(build.Title+"  ·  "+build.Info.VersionCode,14,"#193844",true);
             caption.ToolTip=string.Join("\n",build.Sources);
             stack.Children.Add(caption);
-            stack.Children.Add(InfoLine(build.Info.PackageName+"   ·   待确认目标"));
+            stack.Children.Add(InfoLine(build.Info.PackageName+"   ·   "+T("待确认目标","Awaiting device confirmation")));
             line.Children.Add(stack);
             JobRows.Children.Add(Card(line));
         }
@@ -157,9 +167,9 @@ public partial class MainWindow
             var empty=new StackPanel { Margin=new Thickness(10,52,10,18),HorizontalAlignment=HorizontalAlignment.Center };
             var icon=Glyph("\uE8B7",39,"#85A3AD");
             icon.HorizontalAlignment=HorizontalAlignment.Center; empty.Children.Add(icon);
-            var msg=Label("还没有安装任务",16,"#395568",true);
+            var msg=Label(T("还没有安装任务","No installs yet"),16,"#395568",true);
             msg.Margin=new Thickness(0,17,0,3);msg.HorizontalAlignment=HorizontalAlignment.Center;empty.Children.Add(msg);
-            empty.Children.Add(InfoLine("按 Ctrl + O 选择安装包，或者直接拖入文件"));
+            empty.Children.Add(InfoLine(T("按 Ctrl + O 选择安装包，或者直接拖入文件","Press Ctrl + O to choose files or drop them here.")));
             JobRows.Children.Add(empty);
         }
         foreach(var removed in icons.Keys.Except(queue.Rows).ToArray()) icons.Remove(removed);
@@ -187,19 +197,20 @@ public partial class MainWindow
             img.Margin=new Thickness(0,0,13,0);DockItem(row,img,Dock.Left);
             var actions=new StackPanel { Orientation=Orientation.Horizontal, VerticalAlignment=VerticalAlignment.Center, Margin=new Thickness(8,0,0,0) };
             if(job.State==Stage.Done)
-                actions.Children.Add(ActionButton("启动",()=>Launch(job)));
+                actions.Children.Add(ActionButton(T("启动","Launch"),()=>Launch(job)));
             if(job.NeedsConfirmation && queue.Rows.First(j=>!j.Finished && j.Device.Serial==job.Device.Serial)==job)
             {
-                var go=ActionButton(job.Installed?"重试资源":"确认继续",()=>Resume(job),true);
+                var go=ActionButton(job.Installed?T("重试资源","Retry files"):T("确认继续","Resume"),()=>Resume(job),true);
                 go.IsEnabled=queue.Online(job.Device.Serial)!=null;go.Margin=new Thickness(0,0,5,0);
                 actions.Children.Add(go);
             }
-            if(job.CanCancel) actions.Children.Add(ActionButton("取消",()=>{
-                queue.Finish(job,Stage.Cancelled,job.Installed?"应用已安装，已取消资源传输":"已移出队列");
+            if(job.CanCancel) actions.Children.Add(ActionButton(T("取消","Cancel"),()=>{
+                queue.Finish(job,Stage.Cancelled,job.Installed?
+                    T("应用已安装，已取消资源传输","App installed. File transfer cancelled."):T("已移出队列","Removed from queue"));
                 Record(job);flow.Pump(adb,lifetime.Token);
             }));
             if(job.State==Stage.Failed||job.State==Stage.ResourceFailed||job.State==Stage.Interrupted)
-                actions.Children.Add(ActionButton("详情",()=>Error(job.Note)));
+                actions.Children.Add(ActionButton(T("详情","Details"),()=>Error(job.Note)));
             DockItem(row,actions,Dock.Right);
             var details=new StackPanel();
             var head=new DockPanel();
@@ -224,18 +235,20 @@ public partial class MainWindow
         if(j.State==Stage.Interrupted)
         {
             string version;
-            try {version=(await adb.VersionAsync(device,j.Build.Info.PackageName,lifetime.Token))?.ToString()??"未安装";}
-            catch(Exception){version="未知";}
-            if(!await AskAsync("重新检查安装结果",$"{device}\n{j.Build.Info.PackageName}\n设备当前版本号：{version}\n\n之前的安装结果不确定。是否重新执行此安装任务？")) return;
+            try {version=(await adb.VersionAsync(device,j.Build.Info.PackageName,lifetime.Token))?.ToString()??T("未安装","Not installed");}
+            catch(Exception){version=T("未知","Unknown");}
+            if(!await AskAsync(T("重新检查安装结果","Check installation again"),$"{device}\n{j.Build.Info.PackageName}\n" +
+                T($"设备当前版本号：{version}\n\n之前的安装结果不确定。是否重新执行此安装任务？",
+                  $"Version on device: {version}\n\nThe previous result is unknown. Retry this installation?"))) return;
         }
-        if (!DeviceQueue.SameSession(device,queue.Online(j.Device.Serial))) {Error("连接已变化，请重新确认。");return;}
+        if (!DeviceQueue.SameSession(device,queue.Online(j.Device.Serial))) {Error(T("连接已变化，请重新确认。","The connection changed. Please confirm again."));return;}
         if(queue.Resume(j)) flow.Pump(adb,lifetime.Token);
     }
 
     async void Launch(Job j)
     {
         var d=queue.Online(j.Device.Serial);
-        if(!DeviceQueue.SameSession(j.Device,d)||adb==null) {Error("原设备的连接已变化，请在手机上打开应用。");return;}
+        if(!DeviceQueue.SameSession(j.Device,d)||adb==null) {Error(T("原设备的连接已变化，请在手机上打开应用。","The connection changed. Open the app on your phone."));return;}
         try { StatusLine.Text=await adb.LaunchAsync(d,j.Build.Info.PackageName,lifetime.Token,j.AndroidUser); }
         catch(Exception e) {Error(e.Message);}
     }

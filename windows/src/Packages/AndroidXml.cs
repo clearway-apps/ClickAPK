@@ -5,6 +5,7 @@ using System.IO;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
+using static ClickAPK.Localization;
 
 namespace ClickAPK.Packages;
 
@@ -28,7 +29,7 @@ internal readonly struct Chunk
         Size = size;
     }
 
-    public static InvalidDataException Invalid() => new InvalidDataException("Android 资源或清单格式不正确。");
+    public static InvalidDataException Invalid() => new InvalidDataException(T("Android 资源或清单格式不正确。", "The Android resources or manifest are invalid."));
     public static Chunk Root(byte[] data) => new Chunk(data, 0, data.Length);
     public IEnumerable<Chunk> Children()
     {
@@ -202,6 +203,6 @@ internal sealed class AndroidXml
             }
             return Parse(XElement.Load(reader), 0);
         }
-        catch (XmlException ex) { throw new InvalidDataException("无法读取安装包的 XML。", ex); }
+        catch (XmlException ex) { throw new InvalidDataException(T("无法读取安装包的 XML。", "Could not read the XML in this package."), ex); }
     }
 }

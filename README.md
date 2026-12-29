@@ -17,10 +17,10 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="snapshots/quick-look-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="snapshots/quick-look.png">
-    <img src="snapshots/quick-look.png" width="540" alt="Quick Look preview of the sample APK 纸飞机 showing its icon, package name, version, size and Android SDK levels">
+    <img src="snapshots/quick-look.png" width="540" alt="Finder Quick Look preview of LanView showing its icon, APK size, package name, version and Android SDK levels">
   </picture>
 </p>
-<p align="center"><em>Finder Quick Look with a sample APK. The app interface is currently in Simplified Chinese.</em></p>
+<p align="center"><em>Previewing Clearway’s <a href="https://clearway.cc.cd/lanview/en/">LanView</a> APK in Finder.</em></p>
 
 ## Download
 
@@ -35,16 +35,18 @@ Check **Apple menu → About This Mac** for your chip or processor. For a publis
 
 **First launch.** These builds use ad hoc signing and have no Apple notarization. macOS may block them. Verify the source and read [Apple’s app safety guidance](https://support.apple.com/en-us/102445) before deciding whether to open the app. Leave system protections enabled.
 
-**Upgrading from ClickAndroid on Mac.** Quit the old app first. ClickAPK imports its installer preferences on first launch and uses the same installation history. If you used the old app as your default, select ClickAPK again under **设置 → 系统文件关联**.
+**Upgrading from ClickAndroid on Mac.** Quit the old app first. ClickAPK imports its installer preferences on first launch and uses the same installation history. If you used the old app as your default, select ClickAPK again under **Settings → File Associations**.
 
 [Windows](windows/README.md) is a separate experimental project. Only source code is available.
 
 ## Quick start
 
+ClickAPK follows the system language on macOS and Windows. Chinese language settings use Simplified Chinese. All other languages use English. To switch manually, open **Settings → Language**. Reopen Quick Look in Finder or the preview pane in File Explorer to see the change. The portable Windows app keeps its own setting.
+
 1. **Open ClickAPK.** If using a DMG, drag ClickAPK into Applications, eject the disk image, then open the app from Applications.
 2. **Inspect a package.** Select an `.apk`, `.apks` or `.xapk` file in Finder and press **Space**. Quick Look shows the icon, package name, version and SDK levels when available. The preview reads the file locally without running ADB or starting an installation. No phone is required. If you only see a generic icon, check the [Quick Look extensions in System Settings](https://support.apple.com/guide/mac-help/mtusr003/mac).
-3. **Connect your device.** Enable USB debugging in Android’s developer options. Use a data cable, unlock the device and approve the debugging prompt only for a computer you trust. For [wireless debugging](https://developer.android.com/tools/adb#wireless-android11) on Android 11+ phones, connect both devices to the same Wi-Fi network. Use **无线** to pair by code, then connect using the port shown on the main wireless debugging screen.
-4. **Install a trusted package.** With one ready device, opening a package in ClickAPK starts installation immediately. Drop the file into ClickAPK, press **⌘O** to choose it, or use **Open With → ClickAPK** in Finder. To install by double-clicking, set ClickAPK as the default under **设置 → 系统文件关联**.
+3. **Connect your device.** Enable USB debugging in Android’s developer options. Use a data cable, unlock the device and approve the debugging prompt only for a computer you trust. For [wireless debugging](https://developer.android.com/tools/adb#wireless-android11) on Android 11+ phones, connect both devices to the same Wi-Fi network. Use **Wireless** to pair by code, then connect using the port shown on the main wireless debugging screen.
+4. **Install a trusted package.** With one ready device, opening a package in ClickAPK starts installation immediately. Drop the file into ClickAPK, press **⌘O** to choose it, or use **Open With → ClickAPK** in Finder. To install by double-clicking, set ClickAPK as the default under **Settings → File Associations**.
 
 | Ready devices | What happens when you open a package |
 | --- | --- |
@@ -54,14 +56,14 @@ Check **Apple menu → About This Mac** for your chip or processor. For a publis
 
 **During a batch**, ClickAPK keeps the original targets. If a selected device disconnects and only another device is available, the next package waits for you to confirm the selection. Clearing all selections also survives automatic refreshes.
 
-After a successful install, launch the app on the device with **启动应用** or open its Android app details. Installation history stays on your Mac. Keep the original files if you want to reinstall from history.
+After a successful install, launch the app on the device with **Launch App** or open its Android app details. Installation history stays on your Mac. Keep the original files if you want to reinstall from history.
 
 ### Packages and troubleshooting
 
 - **Split APKs.** Select the base APK and its matching splits together. ClickAPK groups loose APKs by package name and queues separate apps. For APKS and XAPK archives, macOS installs the enclosed APKs. Use a set that matches your device. The Mac app does not copy OBB expansion files.
-- **ADB.** Distribution builds include Android Debug Bridge. In **设置 → ADB 工具配置**, check the active path, select a local executable or prefer the bundled copy. If a device is missing, check the cable and the authorization prompt on the phone.
+- **ADB.** Distribution builds include Android Debug Bridge. In **Settings → ADB**, check the active path, select a local executable or prefer the bundled copy. If a device is missing, check the cable and the authorization prompt on the phone.
 - **Conflicts.** Android can reject an update if signatures differ or the version is older. If ClickAPK offers to uninstall and retry, check the device, Android user and package name first. **Uninstalling can permanently erase that user’s app data.** Cancel if you need to keep it. Reinstallation can still fail.
-- **Updates to ClickAPK.** At launch, the Mac app checks GitHub for a newer stable release. **前往 GitHub** opens the release page. You choose when to download and install the new DMG.
+- **Updates to ClickAPK.** At launch, the Mac app checks GitHub for a newer stable release. **View on GitHub** opens the release page. You choose when to download and install the new DMG.
 
 ## Build from source
 

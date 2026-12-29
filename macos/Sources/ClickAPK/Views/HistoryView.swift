@@ -15,17 +15,17 @@ struct HistoryView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Label("安装历史（最近 \(viewModel.history.count) 条）", systemImage: "clock.arrow.circlepath")
+                Label(L("安装历史（最近 \(viewModel.history.count) 条）", "Install History (\(viewModel.history.count))"), systemImage: "clock.arrow.circlepath")
                     .font(.headline)
                 Spacer()
                 if !viewModel.history.isEmpty {
-                    Button("清空") {
+                    Button(L("清空", "Clear")) {
                         viewModel.clearHistory()
                     }
                     .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
                 }
-                Button("完成") {
+                Button(L("完成", "Done")) {
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
@@ -42,7 +42,7 @@ struct HistoryView: View {
                     Image(systemName: "tray")
                         .font(.system(size: 32))
                         .foregroundStyle(.tertiary)
-                    Text("暂无安装记录")
+                    Text(L("暂无安装记录", "No installation history"))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -58,7 +58,7 @@ struct HistoryView: View {
                 }
             }
         }
-        .frame(width: 520, height: 420)
+        .frame(width: 560, height: 420)
     }
 
     private func historyRow(_ entry: InstallHistoryEntry) -> some View {
@@ -99,6 +99,7 @@ struct HistoryView: View {
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                     Text(entry.outcome.localizedLabel)
+                        .fixedSize()
                         .font(.caption)
                         .foregroundStyle(outcomeColor(entry.outcome))
                     Text("·")
@@ -127,15 +128,15 @@ struct HistoryView: View {
                         Image(systemName: "folder")
                     }
                     .buttonStyle(.borderless)
-                    .help("在访达中显示")
+                    .help(L("在访达中显示", "Show in Finder"))
 
-                    Button("再装") {
+                    Button(L("再装", "Reinstall")) {
                         viewModel.reinstallFromHistory(entry)
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                 } else {
-                    Text("文件已移除")
+                    Text(L("文件已移除", "File missing"))
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }

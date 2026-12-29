@@ -112,17 +112,17 @@ struct ContentView: View {
                 .foregroundStyle(Color.accentColor)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text("ClickAPK \(update.tag) 已发布")
+                Text(L("ClickAPK \(update.tag) 已发布", "ClickAPK \(update.tag) is available"))
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
-                Text(verbatim: update.notes.isEmpty ? "前往 GitHub 下载并手动安装新版本。" : update.summary)
+                Text(verbatim: update.notes.isEmpty ? L("前往 GitHub 下载并手动安装新版本。", "Download and install the update from GitHub.") : update.summary)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
             Spacer(minLength: 0)
             if !update.notes.isEmpty {
-                Button("更新说明") { showUpdateNotes = true }
+                Button(L("更新说明", "Release Notes")) { showUpdateNotes = true }
                     .popover(isPresented: $showUpdateNotes) {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("ClickAPK \(update.tag)").font(.headline)
@@ -136,17 +136,17 @@ struct ContentView: View {
                         .frame(width: 355, height: 215)
                     }
             }
-            Button("稍后") {
+            Button(L("稍后", "Later")) {
                 viewModel.availableUpdate = nil
             }
-            .help("下次启动时再检查更新")
-            Button("前往 GitHub") {
+            .help(L("下次启动时再检查更新", "Check again the next time you open ClickAPK"))
+            Button(L("前往 GitHub", "View on GitHub")) {
                 if NSWorkspace.shared.open(update.releaseURL) {
                     viewModel.availableUpdate = nil
                 }
             }
             .buttonStyle(.borderedProminent)
-            .help("在浏览器中查看完整发行说明和下载选项")
+            .help(L("在浏览器中查看完整发行说明和下载选项", "Open the release notes and downloads in your browser"))
         }
         .controlSize(.small)
         .padding(.horizontal, 16)
@@ -177,20 +177,20 @@ struct ContentView: View {
             Button {
                 viewModel.pickAPKFromDialog()
             } label: {
-                Label("打开", systemImage: "folder")
+                Label(L("打开", "Open"), systemImage: "folder")
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .help("选择 APK / APKS / XAPK 文件 (⌘O)")
+            .help(L("选择 APK / APKS / XAPK 文件 (⌘O)", "Choose APK, APKS or XAPK files (⌘O)"))
 
             Button {
                 viewModel.showWirelessSheet = true
             } label: {
-                Label("无线", systemImage: "wifi")
+                Label(L("无线", "Wireless"), systemImage: "wifi")
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .help("无线 ADB 连接与配对")
+            .help(L("无线 ADB 连接与配对", "Connect or pair a device over Wi-Fi"))
 
             Button {
                 viewModel.showHistory = true
@@ -199,7 +199,7 @@ struct ContentView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .help("安装历史记录")
+            .help(L("安装历史记录", "Install History"))
 
             Button {
                 viewModel.showSettings = true
@@ -208,7 +208,7 @@ struct ContentView: View {
             }
             .buttonStyle(.bordered)
             .controlSize(.small)
-            .help("设置与默认打开方式")
+            .help(L("设置与默认打开方式", "Settings and File Associations"))
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -237,7 +237,7 @@ struct ContentView: View {
                     }
 
                     if apk.kind != .apk {
-                        Text(apk.splitCount > 1 ? "\(apk.kind.badgeLabel) · \(apk.splitCount) 包" : apk.kind.badgeLabel)
+                        Text(apk.splitCount > 1 ? L("\(apk.kind.badgeLabel) · \(apk.splitCount) 包", "\(apk.kind.badgeLabel) · \(apk.splitCount) APKs") : apk.kind.badgeLabel)
                             .font(.caption2.weight(.semibold))
                             .padding(.horizontal, 6)
                             .padding(.vertical, 1.5)
@@ -276,7 +276,7 @@ struct ContentView: View {
             Spacer()
 
             if viewModel.stage == .installing && viewModel.allTasksFinished {
-                Button("切换设备") {
+                Button(L("切换设备", "Change Devices")) {
                     viewModel.resetToDeviceSelection()
                 }
                 .buttonStyle(.bordered)
@@ -301,12 +301,13 @@ struct ContentView: View {
         HStack(spacing: 8) {
             Image(systemName: "clock.badge.checkmark")
                 .foregroundStyle(Color.accentColor)
-            Text("当前安装结束后将自动切换至：\(viewModel.pendingIncomingURLs.map(\.lastPathComponent).joined(separator: ", "))")
+            let names = viewModel.pendingIncomingURLs.map(\.lastPathComponent).joined(separator: ", ")
+            Text(L("当前安装结束后将自动切换至：\(names)", "Next up: \(names)"))
                 .font(.caption)
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer()
-            Button("立即切换") {
+            Button(L("立即切换", "Switch Now")) {
                 viewModel.switchToPendingIncomingNow()
             }
             .buttonStyle(.link)
@@ -321,7 +322,7 @@ struct ContentView: View {
         HStack(spacing: 8) {
             Image(systemName: "square.stack.3d.up")
                 .foregroundStyle(.secondary)
-            Text("批量队列中还有 \(viewModel.queuedAPKs.count) 个安装包将依次安装")
+            Text(L("批量队列中还有 \(viewModel.queuedAPKs.count) 个安装包将依次安装", "Packages left in this batch: \(viewModel.queuedAPKs.count)"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
@@ -342,7 +343,7 @@ struct ContentView: View {
             VStack(spacing: 12) {
                 ProgressView()
                     .scaleEffect(0.9)
-                Text("正在解析安装包并检测 Android 设备...")
+                Text(L("正在解析安装包并检测 Android 设备...", "Reading packages and checking for Android devices…"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -372,9 +373,10 @@ struct ContentView: View {
             }
 
             VStack(spacing: 6) {
-                Text("双击或拖入 APK / APKS / XAPK 直接安装")
+                Text(L("双击或拖入 APK / APKS / XAPK 直接安装", "Double-click or drop an APK, APKS or XAPK file to install"))
                     .font(.title3.weight(.semibold))
-                Text("单设备零点击直接开装 · 多设备勾选并发安装 · 自动比对版本与防误删冲突处理")
+                    .multilineTextAlignment(.center)
+                Text(L("单设备零点击直接开装 · 多设备勾选并发安装 · 自动比对版本与防误删冲突处理", "With one ready device, installation starts automatically. With several, choose which devices to install on."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -385,7 +387,7 @@ struct ContentView: View {
                 Button {
                     viewModel.pickAPKFromDialog()
                 } label: {
-                    Label("选择安装包", systemImage: "plus.circle.fill")
+                    Label(L("选择安装包", "Choose Packages"), systemImage: "plus.circle.fill")
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
@@ -393,7 +395,7 @@ struct ContentView: View {
                 Button {
                     viewModel.setAsDefaultAPKHandler()
                 } label: {
-                    Label("设为默认打开方式", systemImage: "checkmark.seal")
+                    Label(L("设为默认打开方式", "Set as Default"), systemImage: "checkmark.seal")
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.large)
@@ -417,7 +419,7 @@ struct ContentView: View {
 
             if !recentExisting.isEmpty {
                 VStack(spacing: 6) {
-                    Text("最近安装")
+                    Text(L("最近安装", "Recent Installs"))
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                     HStack(spacing: 8) {
@@ -451,13 +453,13 @@ struct ContentView: View {
                     .fill(viewModel.resolvedADBSource != nil ? Color.green : Color.orange)
                     .frame(width: 7, height: 7)
                 if let source = viewModel.resolvedADBSource {
-                    Text("\(source.badgeText)：\(source.path)")
+                    Text(L("\(source.badgeText)：\(source.path)", "\(source.badgeText): \(source.path)"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 } else {
-                    Text("未检测到 ADB，请在设置中指定路径")
+                    Text(L("未检测到 ADB，请在设置中指定路径", "ADB not found. Choose its location in Settings."))
                         .font(.caption2)
                         .foregroundStyle(.orange)
                 }
@@ -473,22 +475,22 @@ struct ContentView: View {
                 .font(.system(size: 36))
                 .foregroundStyle(.orange)
 
-            Text("未找到 adb 工具")
+            Text(L("未找到 adb 工具", "ADB Not Found"))
                 .font(.headline)
 
-            Text("\(ClickAPKApp.displayName) 需要使用 Android Platform Tools 中的 adb。\n你可以手动选择已安装的 adb，或通过 Homebrew 安装：\nbrew install android-platform-tools")
+            Text(L("\(ClickAPKApp.displayName) 需要使用 Android Platform Tools 中的 adb。\n你可以手动选择已安装的 adb，或通过 Homebrew 安装：\nbrew install android-platform-tools", "\(ClickAPKApp.displayName) uses ADB from Android SDK Platform-Tools.\nChoose an existing adb executable or install it with Homebrew:\nbrew install android-platform-tools"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .textSelection(.enabled)
 
             HStack(spacing: 10) {
-                Button("选择 adb 路径") {
+                Button(L("选择 adb 路径", "Choose ADB")) {
                     viewModel.pickCustomADBFromDialog()
                 }
                 .buttonStyle(.borderedProminent)
 
-                Button("重新检测") {
+                Button(L("重新检测", "Check Again")) {
                     Task { await viewModel.refreshDevices(autoInstallIfSingle: true) }
                 }
                 .buttonStyle(.bordered)
@@ -503,7 +505,7 @@ struct ContentView: View {
                 .font(.system(size: 36))
                 .foregroundStyle(.secondary)
 
-            Text("未检测到可用的 Android 设备")
+            Text(L("未检测到可用的 Android 设备", "No Android Devices Ready"))
                 .font(.headline)
 
             if !viewModel.unavailableDevices.isEmpty {
@@ -526,7 +528,7 @@ struct ContentView: View {
                 }
                 .padding(.horizontal, 24)
             } else {
-                Text("请通过 USB 连接手机并开启「USB 调试」，或点击下方使用无线 ADB 连接。\n设备连接就绪后将自动继续安装。")
+                Text(L("请通过 USB 连接手机并开启「USB 调试」，或点击下方使用无线 ADB 连接。\n设备连接就绪后将自动继续安装。", "Connect via USB and enable USB debugging, or use wireless ADB.\nInstallation can start automatically when a device is ready."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -536,7 +538,7 @@ struct ContentView: View {
             HStack(spacing: 8) {
                 ProgressView()
                     .controlSize(.small)
-                Text("正在自动监听设备连接...")
+                Text(L("正在自动监听设备连接...", "Waiting for a device…"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -545,14 +547,14 @@ struct ContentView: View {
                 Button {
                     Task { await viewModel.refreshDevices(autoInstallIfSingle: true) }
                 } label: {
-                    Label("立即刷新", systemImage: "arrow.clockwise")
+                    Label(L("立即刷新", "Refresh"), systemImage: "arrow.clockwise")
                 }
                 .buttonStyle(.borderedProminent)
 
                 Button {
                     viewModel.showWirelessSheet = true
                 } label: {
-                    Label("无线连接", systemImage: "wifi")
+                    Label(L("无线连接", "Connect over Wi-Fi"), systemImage: "wifi")
                 }
                 .buttonStyle(.bordered)
             }
@@ -565,10 +567,10 @@ struct ContentView: View {
     private var devicePickerView: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("检测到 \(viewModel.readyDevices.count) 台设备，请选择目标设备")
+                Text(L("检测到 \(viewModel.readyDevices.count) 台设备，请选择目标设备", "Choose devices (\(viewModel.readyDevices.count) ready)"))
                     .font(.subheadline.weight(.medium))
                 Spacer()
-                Button(viewModel.selectedSerials.count == viewModel.readyDevices.count ? "取消全选" : "全选") {
+                Button(viewModel.selectedSerials.count == viewModel.readyDevices.count ? L("取消全选", "Deselect All") : L("全选", "Select All")) {
                     viewModel.toggleSelectAllReady()
                 }
                 .buttonStyle(.link)
@@ -580,7 +582,7 @@ struct ContentView: View {
                     Image(systemName: "arrow.clockwise")
                 }
                 .buttonStyle(.borderless)
-                .help("刷新设备列表")
+                .help(L("刷新设备列表", "Refresh Devices"))
             }
             .padding(.horizontal, 16)
             .padding(.top, 12)
@@ -627,13 +629,13 @@ struct ContentView: View {
 
             HStack {
                 HStack(spacing: 12) {
-                    Toggle("覆盖 (-r)", isOn: $viewModel.replaceExisting)
+                    Toggle(L("覆盖 (-r)", "Replace (-r)"), isOn: $viewModel.replaceExisting)
                         .toggleStyle(.checkbox)
                         .font(.caption)
-                    Toggle("降级 (-d)", isOn: $viewModel.allowDowngrade)
+                    Toggle(L("降级 (-d)", "Downgrade (-d)"), isOn: $viewModel.allowDowngrade)
                         .toggleStyle(.checkbox)
                         .font(.caption)
-                    Toggle("装完启动", isOn: $viewModel.autoLaunchAfterInstall)
+                    Toggle(L("装完启动", "Launch after install"), isOn: $viewModel.autoLaunchAfterInstall)
                         .toggleStyle(.checkbox)
                         .font(.caption)
                 }
@@ -643,7 +645,7 @@ struct ContentView: View {
                 Button {
                     viewModel.installToSelectedDevices()
                 } label: {
-                    Text("安装到选中的 \(viewModel.selectedSerials.count) 台设备")
+                    Text(L("安装到选中的 \(viewModel.selectedSerials.count) 台设备", "Install (\(viewModel.selectedSerials.count))"))
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(viewModel.selectedSerials.isEmpty)
@@ -688,11 +690,11 @@ struct ContentView: View {
             HStack {
                 if viewModel.allTasksFinished {
                     if viewModel.failureCount == 0 {
-                        Label("全部安装完成（\(viewModel.successCount) 台成功）", systemImage: "checkmark.circle.fill")
+                        Label(L("全部安装完成（\(viewModel.successCount) 台成功）", "Installed on all selected devices (\(viewModel.successCount))"), systemImage: "checkmark.circle.fill")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.green)
                     } else {
-                        Label("完成：\(viewModel.successCount) 成功，\(viewModel.failureCount) 失败", systemImage: "info.circle.fill")
+                        Label(L("完成：\(viewModel.successCount) 成功，\(viewModel.failureCount) 失败", "\(viewModel.successCount) succeeded, \(viewModel.failureCount) failed"), systemImage: "info.circle.fill")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.orange)
                     }
@@ -700,7 +702,7 @@ struct ContentView: View {
                     HStack(spacing: 8) {
                         ProgressView()
                             .controlSize(.small)
-                        Text("正在安装中...")
+                        Text(L("正在安装中...", "Installing…"))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
@@ -709,7 +711,7 @@ struct ContentView: View {
                 Spacer()
 
                 if viewModel.allTasksFinished {
-                    Button("关闭窗口") {
+                    Button(L("关闭窗口", "Close Window")) {
                         NSApp.keyWindow?.close()
                     }
                     .buttonStyle(.borderedProminent)
@@ -734,7 +736,7 @@ struct ContentView: View {
                             Image(systemName: "arrow.down.circle.fill")
                                 .font(.system(size: 36))
                                 .foregroundStyle(Color.accentColor)
-                            Text("松开以安装 APK / APKS / XAPK")
+                            Text(L("松开以安装 APK / APKS / XAPK", "Drop to install APK, APKS or XAPK files"))
                                 .font(.headline)
                         }
                     )
@@ -802,10 +804,12 @@ struct APKIconView: View {
 }
 
 struct VersionBadgePill: View {
+    @Environment(\.locale) private var locale
     let badge: VersionComparisonBadge
 
     var body: some View {
         Text(badge.label)
+            .id(locale)
             .font(.system(size: 10.5, weight: .medium))
             .padding(.horizontal, 7)
             .padding(.vertical, 2)
@@ -924,7 +928,7 @@ struct DeviceTaskRow: View {
 
                 HStack(spacing: 6) {
                     if task.status.isRunning {
-                        Button("取消", action: onCancel)
+                        Button(L("取消", "Cancel"), action: onCancel)
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                     } else if case .succeeded = task.status, canLaunchApp {
@@ -935,17 +939,17 @@ struct DeviceTaskRow: View {
                         }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
-                        .help("在手机上打开应用详情页")
+                        .help(L("在手机上打开应用详情页", "Open app info on the device"))
 
                         Button {
                             onLaunchApp()
                         } label: {
-                            Label("启动应用", systemImage: "play.fill")
+                            Label(L("启动应用", "Launch App"), systemImage: "play.fill")
                         }
                         .buttonStyle(.borderedProminent)
                         .controlSize(.small)
                     } else if case .failed = task.status {
-                        Button("重试", action: onRetry)
+                        Button(L("重试", "Retry"), action: onRetry)
                             .buttonStyle(.bordered)
                             .controlSize(.small)
                     }
@@ -956,7 +960,7 @@ struct DeviceTaskRow: View {
                                 showRawLog.toggle()
                             }
                         } label: {
-                            Text(showRawLog ? "收起" : "日志")
+                            Text(showRawLog ? L("收起", "Hide Log") : L("日志", "Log"))
                                 .font(.caption)
                         }
                         .buttonStyle(.borderless)
@@ -1018,17 +1022,17 @@ struct DeviceTaskRow: View {
     private var statusSubtitle: String {
         switch task.status {
         case .queued:
-            return "等待安装..."
+            return L("等待安装...", "Waiting to install…")
         case .installing(let detail):
             return detail
         case .verifyingUninstall:
-            return "检测到安装冲突，正在进行防误删安全核验..."
+            return L("检测到安装冲突，正在进行防误删安全核验...", "Checking whether the conflicting app can be safely uninstalled…")
         case .awaitingConflictConfirmation:
-            return "等待用户确认是否卸载旧版本..."
+            return L("等待用户确认是否卸载旧版本...", "Waiting for confirmation to uninstall the existing app…")
         case .uninstalling(let pkg, let user):
-            return "正在为 User \(user) 卸载旧版本 (\(pkg))..."
-        case .succeeded(let detail, _):
-            return detail
+            return L("正在为 User \(user) 卸载旧版本 (\(pkg))...", "Uninstalling \(pkg) for Android user \(user)…")
+        case .succeeded(_, let reinstalled):
+            return (reinstalled ? HistoryOutcome.reinstalled : .installed).localizedLabel
         case .failed(_, let message):
             return message
         }
@@ -1045,6 +1049,7 @@ struct DeviceTaskRow: View {
 }
 
 struct ConflictConfirmationSheet: View {
+    @Environment(\.locale) private var locale
     let prompt: UninstallConflictPrompt
     let remainingCount: Int
     let onConfirm: () -> Void
@@ -1066,21 +1071,21 @@ struct ConflictConfirmationSheet: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                infoRow(label: "目标设备", value: "\(prompt.device.displayName) (\(prompt.device.serial))")
-                infoRow(label: "已核验包名", value: prompt.packageName, monospaced: true)
-                infoRow(label: "Android 用户", value: "User \(prompt.androidUser)（已核实为第三方应用）")
+                infoRow(label: L("目标设备", "Device"), value: "\(prompt.device.displayName) (\(prompt.device.serial))")
+                infoRow(label: L("已核验包名", "Verified package"), value: prompt.packageName, monospaced: true)
+                infoRow(label: L("Android 用户", "Android user"), value: L("User \(prompt.androidUser)（已核实为第三方应用）", "User \(prompt.androidUser) (verified third-party app)"))
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.secondary.opacity(0.08))
             .clipShape(RoundedRectangle(cornerRadius: 8))
 
-            Text("卸载将会永久清除该应用在 User \(prompt.androidUser) 下的本地数据，无法撤销，且重装后仍可能因系统策略失败。是否确认卸载旧版并继续安装？")
+            Text(L("卸载将会永久清除该应用在 User \(prompt.androidUser) 下的本地数据，无法撤销，且重装后仍可能因系统策略失败。是否确认卸载旧版并继续安装？", "Uninstalling will permanently delete this app’s local data for Android user \(prompt.androidUser). This cannot be undone. Device policies may still prevent reinstallation. Uninstall the existing app and continue?"))
                 .font(.caption)
                 .foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
 
-            DisclosureGroup("查看 adb 原始错误输出") {
+            DisclosureGroup(L("查看 adb 原始错误输出", "Show ADB Error Log")) {
                 ScrollView {
                     Text(prompt.rawError)
                         .font(.system(size: 11, design: .monospaced))
@@ -1094,17 +1099,17 @@ struct ConflictConfirmationSheet: View {
 
             HStack {
                 if remainingCount > 1 {
-                    Text("还有 \(remainingCount - 1) 台设备等待确认")
+                    Text(L("还有 \(remainingCount - 1) 台设备等待确认", "Other devices waiting: \(remainingCount - 1)"))
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
 
                 Spacer()
 
-                Button("取消（保留原应用）", role: .cancel, action: onCancel)
+                Button(L("取消（保留原应用）", "Keep Existing App"), role: .cancel, action: onCancel)
                     .keyboardShortcut(.cancelAction)
 
-                Button("卸载旧版并继续安装", action: onConfirm)
+                Button(L("卸载旧版并继续安装", "Uninstall and Continue"), action: onConfirm)
                     .buttonStyle(.borderedProminent)
                     .tint(.orange)
                     .keyboardShortcut(.defaultAction)
@@ -1112,7 +1117,7 @@ struct ConflictConfirmationSheet: View {
             .padding(.top, 2)
         }
         .padding(20)
-        .frame(width: 470)
+        .frame(width: 530)
     }
 
     private func infoRow(label: String, value: String, monospaced: Bool = false) -> some View {
@@ -1120,7 +1125,7 @@ struct ConflictConfirmationSheet: View {
             Text(label)
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .frame(width: 82, alignment: .leading)
+                .frame(width: locale.language.languageCode == .chinese ? 82 : 108, alignment: .leading)
             Text(value)
                 .font(monospaced ? .system(.caption, design: .monospaced) : .caption.weight(.medium))
                 .textSelection(.enabled)

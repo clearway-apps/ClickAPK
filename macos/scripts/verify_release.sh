@@ -45,9 +45,13 @@ check_bundle() {
     [[ "$(lipo -archs "$bin")" == "$arch" ]] || fail "$exe architecture"
     codesign --verify --strict --all-architectures "$bundle"
     if [[ "$bundle" == *.appex ]]; then
-        local permissions
-        permissions="$(codesign -d --entitlements - --xml "$bundle" 2>/dev/null | plutil -convert json -o - -)"
-        [[ "$permissions" == "$(plutil -convert json -o - "$macos_dir/Resources/QuickLook.entitlements")" ]] || fail "$exe entitlements"
+        local expected="$macos_dir/Resources/QuickLook.entitlements"
+        if [[ "$exe" == APKPreviewExtension ]]; then expected="$macos_dir/Resources/Preview.entitlements"; fi
+        codesign -d --entitlements - --xml "$bundle" 2>/dev/null |
+            python3 -c 'import plistlib, sys
+with open(sys.argv[1], "rb") as f:
+    sys.exit(0 if plistlib.loads(sys.stdin.buffer.read()) == plistlib.load(f) else 1)' "$expected" ||
+            fail "$exe entitlements"
     fi
 }
 check_bundle "$app" com.clickapk.installer ClickAPK ClickAPK
