@@ -48,7 +48,9 @@ def source_files():
     files = sorted({Path(os.fsdecode(name)) for name in raw.split(b"\0") if name})
     required = FIXTURES | {Path(name) for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "README.md",
                            "README_zh_CN.md", "macos/Package.swift", "windows/ClickAPK.sln",
-                           "macos/scripts/adb.lock", ".github/workflows/release.yml", ".github/workflows/ci.yml")}
+                           "macos/scripts/adb.lock", ".github/workflows/release.yml", ".github/workflows/ci.yml",
+                           ".github/workflows/windows-release.yml", "scripts/windows_release.py",
+                           "windows/CHANGELOG.md", "windows/src/Desktop/Desktop.csproj")}
     ci.require(required.issubset(files), f"Missing source files: {sorted(required.difference(files))}")
     for path in files:
         check_file(path)

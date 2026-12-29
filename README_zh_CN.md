@@ -36,7 +36,7 @@
 
 **从 Mac 旧版 ClickAndroid 升级**时，请先退出旧应用。ClickAPK 首次启动会导入旧版安装设置，沿用原有安装历史。如使用过默认打开方式，请在「设置 → 系统文件关联」中重新选择 ClickAPK。
 
-[Windows 测试版](windows/README.md)为独立工程，目前仅提供源码，暂无安装包下载。
+**Windows x64 测试版**请在 [GitHub Releases](https://github.com/clearway-apps/ClickAPK/releases) 查找标签为 `vX.Y.Z-windows` 的预发行版。如果没有对应版本，可按 [Windows 构建说明](windows/README.md) 从源码构建。安装版和便携版均未签名，Windows 可能提示发布者未知。请将下载文件的 SHA-256 与同一版本的 `SHA256SUMS.txt` 比对，并保持系统安全保护开启。
 
 ## 快速上手
 

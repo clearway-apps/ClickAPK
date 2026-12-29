@@ -10,7 +10,7 @@ Share only enough of the error message to reproduce the problem. Remove device s
 
 ## Test a change
 
-Keep platform changes in [macos/](macos/README.md) or [windows/](windows/README.md). The repository root holds shared documentation and licenses. The Python scripts in [scripts/](scripts/) validate the macOS release process.
+Keep platform changes in [macos/](macos/README.md) or [windows/](windows/README.md). The repository root holds shared documentation and licenses. The Python scripts in [scripts/](scripts/) validate the macOS and Windows release processes.
 
 Run the following commands from the repository root for macOS changes.
 
@@ -23,7 +23,7 @@ The build writes to `dist/local`. Keep `--output-dir` to protect an installed co
 
 For Windows changes, run `python3 windows/build/package.py --test-only` from the repository root. See the [Windows guide](windows/README.md) for dependencies and packaging into `dist/windows/`. Report whether you tested on Windows or cross-compiled.
 
-For release changes, run `python3 -B scripts/ci_release_tests.py` from the repository root. The tests simulate GitHub operations without publishing anything.
+For release changes, run `python3 -B -m unittest discover -s scripts -p 'ci*release_tests.py'` from the repository root. The tests simulate GitHub operations without publishing anything.
 
 - For parser or Quick Look changes, try both valid and incomplete inputs. Check Finder previews separately from installation and make sure previewing never invokes ADB.
 - For device changes, cover no ready devices, one authorized device and multiple devices. Use an emulator or dedicated test device. Opening a package with one target can start installation immediately.
@@ -31,6 +31,6 @@ For release changes, run `python3 -B scripts/ci_release_tests.py` from the repos
 
 ## Open a pull request
 
-Describe the problem, what changed and how you tested it. Note anything you could not verify. Include redacted screenshots for visible changes when useful. Keep the [English](README.md) and [Chinese](README_zh_CN.md) guides in sync for changes to user-facing behavior. Add relevant notes under `[Unreleased]` in the [changelog](CHANGELOG.md).
+Describe the problem, what changed and how you tested it. Note anything you could not verify. Include redacted screenshots for visible changes when useful. Keep the [English](README.md) and [Chinese](README_zh_CN.md) guides in sync for changes to user-facing behavior. Add relevant notes under `[Unreleased]` in the [macOS](CHANGELOG.md) or [Windows](windows/CHANGELOG.md) changelog.
 
 Keep build output, private signing material, personal settings and device logs out of commits. Review the [license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md) before adding dependencies. Maintainers can follow the [release guide](docs/RELEASING.md) to rehearse a release.

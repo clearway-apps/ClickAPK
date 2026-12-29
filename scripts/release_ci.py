@@ -48,7 +48,16 @@ def metadata(*, allow_unreleased=False):
     version, build = bundles.pop()
     require(re.fullmatch(VERSION, version), "Expected X.Y.Z in Info.plist")
     require(re.fullmatch("[1-9][0-9]*", build), "Expected a positive integer build")
-    sections = re.split(r"^##[ \t]+(.+)$", Path("CHANGELOG.md").read_text(encoding="utf-8"),
+    notes = changelog(Path("CHANGELOG.md"), version, allow_unreleased=allow_unreleased)
+    if notes is not None:
+        require(number(version) > number(PRE_GITHUB_VERSION) and int(build) > PRE_GITHUB_BUILD,
+                f"Public releases must exceed {PRE_GITHUB_VERSION} (build {PRE_GITHUB_BUILD}). "
+                "For a local rehearsal keep the changes under [Unreleased].")
+    return version, int(build), notes
+
+
+def changelog(path, version, *, allow_unreleased=False):
+    sections = re.split(r"^##[ \t]+(.+)$", path.read_text(encoding="utf-8"),
                         flags=re.MULTILINE)
     sections = [(title.strip(), body.strip()) for title, body in zip(sections[1::2], sections[2::2])]
     versions = []
@@ -60,13 +69,10 @@ def metadata(*, allow_unreleased=False):
         require(number(newer) > number(older), "Changelog versions must strictly decrease")
     if allow_unreleased and sections and sections[0][0] == "[Unreleased]" and sections[0][1]:
         if not versions or number(version) > number(versions[0][0]):
-            return version, int(build), None
+            return None
     require(versions and versions[0][0] == version and versions[0][1],
-            "The first versioned CHANGELOG.md section must match the app and contain release notes")
-    require(number(version) > number(PRE_GITHUB_VERSION) and int(build) > PRE_GITHUB_BUILD,
-            f"Public releases must exceed {PRE_GITHUB_VERSION} (build {PRE_GITHUB_BUILD}). "
-            "For a local rehearsal keep the changes under [Unreleased].")
-    return version, int(build), versions[0][1]
+            f"The first versioned {path} section must match the app and contain release notes")
+    return versions[0][1]
 
 
 def images(version):
@@ -92,20 +98,24 @@ def checksums(hashes):
 
 
 def candidate(version, assemble=False):
-    expected = set(images(version))
+    return check_candidate(DIR, images(version), SUMS, assemble=assemble)
+
+
+def check_candidate(directory, files, sums, *, assemble=False):
+    expected = set(files)
     if not assemble:
-        expected.add(SUMS)
-    require({p.name for p in DIR.iterdir()} == expected, "Missing or unexpected candidate files")
-    for path in DIR.iterdir():
+        expected.add(sums)
+    require({p.name for p in directory.iterdir()} == expected, "Missing or unexpected candidate files")
+    for path in directory.iterdir():
         require(path.is_file() and not path.is_symlink() and 0 < path.stat().st_size < 2**31,
                 "Expected a nonempty regular release file smaller than 2 GiB")
-    hashes = {name: digest(DIR / name) for name in images(version)}
+    hashes = {name: digest(directory / name) for name in files}
     manifest = checksums(hashes)
     if assemble:
-        (DIR / SUMS).write_bytes(manifest)
+        (directory / sums).write_bytes(manifest)
     else:
-        require((DIR / SUMS).read_bytes() == manifest, "DMG checksums do not match SHA256SUMS")
-    hashes[SUMS] = hashlib.sha256(manifest).hexdigest()
+        require((directory / sums).read_bytes() == manifest, f"File checksums do not match {sums}")
+    hashes[sums] = hashlib.sha256(manifest).hexdigest()
     return hashes
 
 
@@ -184,10 +194,10 @@ def source(tag):
     return (sha, *annotation(record["message"]))
 
 
-def rehearsal(run_id, sha):
+def rehearsal(run_id, sha, *, workflow=WORKFLOW):
     route = f"actions/runs/{run_id}"
     run = api(route)
-    require(run["event"] == "workflow_dispatch" and run["path"] == WORKFLOW and
+    require(run["event"] == "workflow_dispatch" and run["path"] == workflow and
             run["head_repository"]["full_name"] == REPO and run["head_branch"] == "main" and
             run["head_sha"] == sha and run["status"] == "completed" and run["conclusion"] == "success",
             "Expected a successful manual release rehearsal from main at the tagged commit")
@@ -215,18 +225,22 @@ def build_commit(version, build, sha, run_id, expected):
 
 
 def remote_files(release, version, expected, *, complete=True):
+    return check_remote(release, release_images(version), SUMS, expected, complete=complete)
+
+
+def check_remote(release, files, sums, expected, *, complete=True):
     assets = release["assets"]
     hashes = {}
     for asset in assets:
         name = asset["name"]
         value = asset.get("digest") or ""
-        require(name in [*release_images(version), SUMS] and name not in hashes and asset["state"] == "uploaded"
+        require(name in [*files, sums] and name not in hashes and asset["state"] == "uploaded"
                 and asset["size"] > 0 and re.fullmatch(f"sha256:{HEX}", value),
                 "Unexpected or incomplete asset in the release")
         hashes[name] = value.split(":")[1]
     if complete:
-        require(set(hashes) == {*release_images(version), SUMS}, "Release is incomplete")
-        manifest_hash = hashes.pop(SUMS)
+        require(set(hashes) == {*files, sums}, "Release is incomplete")
+        manifest_hash = hashes.pop(sums)
         require(manifest_hash == expected == hashlib.sha256(checksums(hashes)).hexdigest(),
                 "Remote checksums do not match the reviewed release")
     return hashes
@@ -290,24 +304,27 @@ Both disk images include ADB. Compare the file's SHA-256 with `{SUMS}`.
 These ad hoc builds are **not notarized** and macOS may block first launch.
 Read the [installation guide]({source_url}#download) and [Apple's guidance](https://support.apple.com/en-us/102445).
 
-[macOS source and build scripts]({source_url}/macos) · [简体中文]({chinese_url}) · [Windows source only]({source_url}/windows)"""
+[macOS source and build scripts]({source_url}/macos) · [简体中文]({chinese_url}) · [Windows]({source_url}/windows)"""
 
 
 def publish(version, notes, release, hashes, *, directory=DIR):
-    tag = f"v{version}"
-    name = f"ClickAPK {version}"
-    notes = release_notes(version, notes)
+    publish_verified(f"v{version}", f"ClickAPK {version}", release_notes(version, notes),
+                     release, directory, hashes, SUMS, prerelease=False)
+
+
+def publish_verified(tag, name, notes, release, directory, hashes, sums, *, prerelease):
+    files = set(hashes) - {sums}
 
     def matches_draft(item):
-        return (item["draft"] and not item["prerelease"] and item["tag_name"] == tag
+        return (item["draft"] and item["prerelease"] == prerelease and item["tag_name"] == tag
                 and item["name"] == name and (item.get("body") or "").splitlines() == notes.splitlines())
 
     if release is None:
         release = api("releases", method="POST", data={
-            "draft": True, "tag_name": tag, "name": name, "body": notes,
+            "draft": True, "tag_name": tag, "name": name, "body": notes, "prerelease": prerelease,
         })
     require(matches_draft(release), "Conflicting release draft. Review the tag, title, notes and prerelease flag")
-    existing = remote_files(release, version, hashes[SUMS], complete=False)
+    existing = check_remote(release, files, sums, hashes[sums], complete=False)
     for asset_name, value in existing.items():
         require(hashes[asset_name] == value, "Conflicting draft asset. Review the draft before retrying")
     missing = [str(directory / name) for name in hashes if name not in existing]
@@ -316,16 +333,18 @@ def publish(version, notes, release, hashes, *, directory=DIR):
     endpoint = f"releases/{release['id']}"
     staged = api(endpoint)
     require(matches_draft(staged), "Draft changed during upload")
-    remote_files(staged, version, hashes[SUMS])
+    check_remote(staged, files, sums, hashes[sums])
     for asset in staged["assets"]:
         require(asset["size"] == (directory / asset["name"]).stat().st_size, "Asset length mismatch")
     # Visibility changes only after all server-side digests match.
     result = api(endpoint, method="PATCH", data={
-        "draft": False, "prerelease": False, "make_latest": "true", "body": notes,
+        "draft": False, "prerelease": prerelease, "make_latest": "false" if prerelease else "true", "body": notes,
     })
-    require(not result["draft"] and not result["prerelease"], "Check the publication status")
-    remote_files(result, version, hashes[SUMS])
-    require(api("releases/latest")["id"] == result["id"], "Published, but check the Latest pointer")
+    require(not result["draft"] and result["prerelease"] == prerelease and result["tag_name"] == tag,
+            "Check the publication status")
+    check_remote(result, files, sums, hashes[sums])
+    if not prerelease:
+        require(api("releases/latest")["id"] == result["id"], "Published, but check the Latest pointer")
     print(result["html_url"])
 
 

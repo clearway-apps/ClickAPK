@@ -163,7 +163,7 @@ class ReleaseTests(unittest.TestCase):
                 self.assertFalse(manifest.exists())
             image.write_bytes(original)
         extra = ci.DIR / "ClickAPK-Setup-x64.exe"
-        extra.write_bytes(b"Windows is source-only")
+        extra.write_bytes(b"separate Windows release")
         with self.assertRaises(ValueError):
             ci.candidate(self.version, assemble=True)
         self.assertFalse(manifest.exists())

@@ -2,9 +2,19 @@
 
 [English overview](../README.md) · [简体中文概览](../README_zh_CN.md)
 
-本目录提供独立的 Windows 源码，目标系统为 Windows 10 22H2 和 Windows 11 x64。**目前没有公开的 Windows 安装包或便携版下载。** 现有验证覆盖 macOS 交叉编译和离线测试，Windows 桌面与 Android 真机验收仍待完成。
+本目录提供独立的 Windows 源码，目标系统为 Windows 10 22H2 和 Windows 11 x64。桌面和 Android 真机验收步骤见[验收说明](tests/验收说明.txt)。
 
 在「设置 → 界面语言」中可选择「跟随系统」、简体中文或 English。安装版将语言选项同步给资源管理器预览，新打开的预览会采用该选项。便携版将语言保存在自己的配置中，不更改资源管理器。
+
+## 下载与校验
+
+在 [GitHub Releases](https://github.com/clearway-apps/ClickAPK/releases) 查找带有 `-windows` 后缀的预发行版，如 `v1.0.0-windows`。如果尚未列出 Windows 版本，请按下文从源码构建。需要资源管理器集成时下载 `windows-x64-setup.exe` 结尾的安装包。便携版以 `windows-x64-portable.zip` 结尾，完整解压后运行 `ClickAPK.exe`。
+
+**测试版未签名。** Windows 可能提示发布者未知或显示 SmartScreen 警告。请确认下载来源，保持系统安全保护开启。在下载目录打开 PowerShell，执行以下命令，将下载文件的哈希值与同一版本 `SHA256SUMS.txt` 中对应文件名的值比对。校验值不一致时请勿运行。
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\ClickAPK-*-windows-x64-* | Format-List
+```
 
 ## 本地构建产物
 
@@ -17,7 +27,7 @@
 | `ClickAPK-Windows-Tests.zip` | 本地验收包，含三个测试安装包、原生扩展测试程序、PowerShell 脚本及说明。 |
 | `SHA256SUMS.txt` | 核对上述三个文件的 SHA-256 校验值。 |
 
-本地安装包没有代码签名。公开分发前需在两套目标系统完成兼容性测试，并复核签名与第三方组件的分发条件。测试步骤见[使用说明](使用说明.txt)。
+维护者请参阅 [Windows 发布流程](../docs/RELEASING.md#windows)。公开分发前请在两套目标系统完成兼容性测试，并复核第三方组件的分发条件。GitHub 预发行版只附带安装包、便携包和这两份文件的校验清单。验收工具包仅供本地测试。
 
 ## 开发者使用流程
 

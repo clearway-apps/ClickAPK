@@ -36,7 +36,7 @@ Check **Apple menu → About This Mac** for your chip or processor. On Intel Mac
 
 **Upgrading from ClickAndroid on Mac.** Quit the old app first. ClickAPK imports its installer preferences on first launch and uses the same installation history. If you used the old app as your default, select ClickAPK again under **Settings → File Associations**.
 
-[Windows](windows/README.md) is a separate experimental project. Only source code is available.
+**Windows x64 (preview).** Check [GitHub Releases](https://github.com/clearway-apps/ClickAPK/releases) for a Windows prerelease tagged `vX.Y.Z-windows`. If none is listed, use the [Windows build guide](windows/README.md). The installer and portable app are unsigned. Windows may warn about an unknown publisher. Compare the download's SHA-256 with `SHA256SUMS.txt` from the same release and keep security protections enabled.
 
 ## Quick start
 
