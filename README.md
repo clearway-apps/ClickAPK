@@ -5,13 +5,13 @@
 <p align="center">
   <img src="snapshots/macos.svg" alt="macOS 13+">
   <a href="LICENSE"><img src="snapshots/license.svg" alt="License GPL-3.0"></a>
+  <a href="https://t.me/clickapk_chat"><img src="snapshots/telegram.svg" alt="Join ClickAPK Chat on Telegram"></a>
 </p>
 <p align="center">
   <a href="#download">Download</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="macos/README.md">macOS source</a> ·
-  <a href="windows/README.md">Windows source</a> ·
-  <a href="https://t.me/clickapk_chat">Telegram chat</a>
+  <a href="windows/README.md">Windows source</a>
 </p>
 
 <p align="center">

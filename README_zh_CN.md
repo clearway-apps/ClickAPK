@@ -5,13 +5,13 @@
 <p align="center">
   <img src="snapshots/macos.svg" alt="macOS 13+">
   <a href="LICENSE"><img src="snapshots/license.svg" alt="GPL-3.0 许可证"></a>
+  <a href="https://t.me/clickapk_chat"><img src="snapshots/telegram.svg" alt="加入 ClickAPK Telegram 交流群"></a>
 </p>
 <p align="center">
   <a href="#下载">下载</a> ·
   <a href="#快速上手">快速上手</a> ·
   <a href="macos/README.md">macOS 源码</a> ·
-  <a href="windows/README.md">Windows 源码</a> ·
-  <a href="https://t.me/clickapk_chat">Telegram 交流群</a>
+  <a href="windows/README.md">Windows 源码</a>
 </p>
 
 <p align="center">
