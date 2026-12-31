@@ -1,6 +1,6 @@
-<p align="center"><img src="macos/Resources/AppIcon.png" width="112" height="112" alt="ClickAPK 绿色机器人图标"></p>
+<p align="center"><img src="snapshots/app-icon-rounded.png" width="112" height="112" alt="ClickAPK 绿色机器人图标"></p>
 <h1 align="center">ClickAPK</h1>
-<p align="center">在访达中预览 APK，把应用安装到 Android™ 设备。</p>
+<p align="center">在访达和资源管理器中预览 APK，并把应用安装到 Android™ 手机或模拟器。</p>
 <p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
 <p align="center">
   <img src="snapshots/macos.svg" alt="macOS 13+">
@@ -8,6 +8,8 @@
   <a href="https://t.me/clickapk_chat"><img src="snapshots/telegram.svg" alt="加入 ClickAPK Telegram 交流群"></a>
 </p>
 <p align="center">
+  <a href="#功能简介">功能简介</a> ·
+  <a href="#apk-预览">APK 预览</a> ·
   <a href="#下载">下载</a> ·
   <a href="#快速上手">快速上手</a> ·
   <a href="macos/README.md">macOS 源码</a> ·
@@ -15,13 +17,34 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="snapshots/quick-look-zh-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="snapshots/quick-look-zh.png">
-    <img src="snapshots/quick-look-zh.png" width="540" alt="访达「快速查看」中的映窗（LanView）APK，显示应用图标、文件大小、包名、版本和 Android SDK 级别">
-  </picture>
+  <img src="snapshots/overview-zh.svg" width="760" alt="ClickAPK 工作流程图，展示选择安装包、查看安装包信息和安装到 Android 设备">
 </p>
-<p align="center"><em>在访达中快速查看由 Clearway 开发的<a href="https://clearway.cc.cd/lanview/">映窗（LanView）</a>安装包。</em></p>
+
+## 功能简介
+
+ClickAPK 是一款桌面端 Android 安装包查看与安装工具。它把安装包信息和设备安装放在同一个流程里，适合开发测试、日常装机和管理多个 Android 设备。
+
+- **先预览安装包。** 选中 `.apk`、`.apks` 或 `.xapk` 后即可查看应用图标、包名、版本号和 SDK 信息。
+- **连接后直接安装。** 通过 USB 或无线调试，把可信的安装包安装到 Android 手机或模拟器，也支持多台设备同时安装。
+- **融入文件管理器。** macOS 支持访达「快速查看」，Windows 支持资源管理器预览窗格和文件关联。
+- **内置 ADB。** 发布包下载后即可使用，无需额外配置就能预览或安装。
+
+## APK 预览
+
+下面是 ClickAPK 对常见安装包格式的预览效果。预览只读取本机文件，不会启动安装，也不需要连接手机。
+
+<table>
+  <tr>
+    <td align="center"><img src="snapshots/quick-look-zh.png" width="250" alt="ClickAPK 预览 APK，显示包名、版本和 Android SDK 信息"><br><sub>APK · 单个安装包</sub></td>
+    <td align="center"><img src="snapshots/quick-look-apks-zh.png" width="250" alt="ClickAPK 预览 APKS 分包安装包，显示包名、版本和 SDK 信息"><br><sub>APKS · 分包安装包</sub></td>
+    <td align="center"><img src="snapshots/quick-look-xapk-zh.png" width="250" alt="ClickAPK 预览 XAPK 安装包，显示包名、版本和 SDK 信息"><br><sub>XAPK · 打包安装包</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="snapshots/main-window-zh.png" width="540" alt="ClickAPK 主窗口，可拖入 APK、APKS 或 XAPK 安装包并安装到 Android 设备">
+</p>
+<p align="center"><em>将安装包拖入 ClickAPK，即可安装到已连接的 Android 手机或模拟器。</em></p>
 
 ## 下载
 

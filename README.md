@@ -1,6 +1,6 @@
-<p align="center"><img src="macos/Resources/AppIcon.png" width="112" height="112" alt="ClickAPK green robot"></p>
+<p align="center"><img src="snapshots/app-icon-rounded.png" width="112" height="112" alt="ClickAPK green robot"></p>
 <h1 align="center">ClickAPK</h1>
-<p align="center">Preview APKs in Finder and install them on your Android™ device.</p>
+<p align="center">Preview APKs in Finder or File Explorer, then install them on Android™ phones and emulators.</p>
 <p align="center"><strong>English</strong> · <a href="README_zh_CN.md">简体中文</a></p>
 <p align="center">
   <img src="snapshots/macos.svg" alt="macOS 13+">
@@ -8,6 +8,8 @@
   <a href="https://t.me/clickapk_chat"><img src="snapshots/telegram.svg" alt="Join ClickAPK Chat on Telegram"></a>
 </p>
 <p align="center">
+  <a href="#what-clickapk-does">What it does</a> ·
+  <a href="#apk-previews">APK previews</a> ·
   <a href="#download">Download</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="macos/README.md">macOS source</a> ·
@@ -15,13 +17,34 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="snapshots/quick-look-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="snapshots/quick-look.png">
-    <img src="snapshots/quick-look.png" width="540" alt="Finder Quick Look preview of LanView showing its icon, APK size, package name, version and Android SDK levels">
-  </picture>
+  <img src="snapshots/overview-en.svg" width="760" alt="ClickAPK workflow showing package selection, package details and installation to Android devices">
 </p>
-<p align="center"><em>Previewing Clearway’s <a href="https://clearway.cc.cd/lanview/en/">LanView</a> APK in Finder.</em></p>
+
+## What ClickAPK does
+
+ClickAPK is a desktop tool for inspecting and installing Android packages. It puts package details and device installation in one workflow for development testing, everyday installs and multiple Android devices.
+
+- **Inspect a package first.** Select an `.apk`, `.apks` or `.xapk` file to see its icon, package name, version and SDK levels.
+- **Install after connecting.** Use USB or wireless debugging to install a trusted package on an Android phone or emulator, including several devices at once.
+- **Fits into the file manager.** macOS adds Finder Quick Look, while Windows adds File Explorer previews and file associations.
+- **ADB included.** Release builds are ready to use after download, with no extra setup needed to inspect or install a package.
+
+## APK previews
+
+These examples show the preview for common package formats. Previewing reads the local file only. It does not start an installation and does not require a phone.
+
+<table>
+  <tr>
+    <td align="center"><img src="snapshots/quick-look.png" width="250" alt="ClickAPK preview of an APK with package name, version and Android SDK information"><br><sub>APK · single package</sub></td>
+    <td align="center"><img src="snapshots/quick-look-apks.png" width="250" alt="ClickAPK preview of an APKS split package with package name, version and SDK information"><br><sub>APKS · split package</sub></td>
+    <td align="center"><img src="snapshots/quick-look-xapk.png" width="250" alt="ClickAPK preview of an XAPK package with package name, version and SDK information"><br><sub>XAPK · bundled package</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="snapshots/main-window.png" width="540" alt="ClickAPK main window for dropping an APK, APKS or XAPK package and installing it to an Android device">
+</p>
+<p align="center"><em>Drop a package into ClickAPK to install it on a connected Android phone or emulator.</em></p>
 
 ## Download
 
