@@ -208,6 +208,10 @@ public enum ADBService {
             throw NSError(domain: "ClickAPK.ADB", code: -1, userInfo: [NSLocalizedDescriptionKey: L("读取设备列表超时", "Timed out while looking for devices.")])
         }
 
+        guard result.exitCode == 0, result.output.contains("List of devices attached") else {
+            throw NSError(domain: "ClickAPK.ADB", code: -1, userInfo: [NSLocalizedDescriptionKey: L("无法读取设备列表，请检查 ADB。", "Could not read the device list. Check ADB.")])
+        }
+
         var devices = parseDevicesOutput(result.output)
 
         if enrichDetails {
@@ -549,62 +553,106 @@ public enum ADBService {
 
     // MARK: - Post-Install Actions (Launch App & App Info)
 
-    public static func launchApp(
-        adbPath: String,
-        serial: String,
-        packageName: String
-    ) async -> (success: Bool, message: String) {
-        // 1. Try modern `cmd package resolve-activity --brief` + `am start -n`
-        if let resolve = try? await runProcess(
-            executable: adbPath,
-            arguments: ["-s", serial, "shell", "cmd", "package", "resolve-activity", "--brief", packageName],
-            timeoutSeconds: 8
-        ), resolve.exitCode == 0, !resolve.timedOut {
-            let component = resolve.output
-                .split(whereSeparator: \.isNewline)
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-                .last(where: { $0.contains("/") && !$0.hasPrefix("priority=") && !$0.contains("No activity found") })
-
-            if let component = component {
-                if let start = try? await runProcess(
-                    executable: adbPath,
-                    arguments: ["-s", serial, "shell", "am", "start", "-n", component],
-                    timeoutSeconds: 8
-                ), start.exitCode == 0, !start.output.contains("Error:") {
-                    return (true, L("已启动 \(component)", "Launched \(component)"))
-                }
-            }
-        }
-
-        // 2. Fallback to monkey launcher intent
-        if let monkey = try? await runProcess(
-            executable: adbPath,
-            arguments: ["-s", serial, "shell", "monkey", "-p", packageName, "-c", "android.intent.category.LAUNCHER", "1"],
-            timeoutSeconds: 10
-        ), monkey.exitCode == 0, !monkey.output.contains("No activities found") {
-            return (true, L("已启动应用", "App launched"))
-        }
-
-        return (false, L("该应用没有可启动的桌面入口 Activity", "This app has no launcher activity."))
+    public enum PostInstallAction: Sendable {
+        case launch, appInfo, autoLaunch
     }
 
-    public static func openAppSettings(
+    private static func shellTarget(_ device: AndroidDevice) -> [String]? {
+        guard device.state.isReady, !device.serial.isEmpty else { return nil }
+        // Older ADB versions have no transport IDs. Never downgrade a malformed ID to -s.
+        guard let id = device.transportId else { return ["-s", device.serial, "shell"] }
+        guard let number = UInt64(id), number > 0, String(number) == id else { return nil }
+        return ["-t", id, "shell"]
+    }
+
+    public static func currentAndroidUser(adbPath: String, device: AndroidDevice) async -> String? {
+        guard let target = shellTarget(device),
+              let result = try? await runProcess(executable: adbPath,
+                  arguments: target + ["am", "get-current-user"], timeoutSeconds: 8),
+              result.exitCode == 0, !result.timedOut else { return nil }
+        let value = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let user = UInt32(value), String(user) == value else { return nil }
+        return value
+    }
+
+    public static func performPostInstallAction(
+        _ action: PostInstallAction,
         adbPath: String,
-        serial: String,
-        packageName: String
-    ) async -> Bool {
-        guard let result = try? await runProcess(
-            executable: adbPath,
-            arguments: [
-                "-s", serial, "shell", "am", "start",
-                "-a", "android.settings.APPLICATION_DETAILS_SETTINGS",
-                "-d", "package:\(packageName)"
-            ],
-            timeoutSeconds: 8
-        ) else {
-            return false
+        device: AndroidDevice,
+        packageName: String,
+        expectedUser: String?
+    ) async -> (success: Bool, message: String) {
+        guard packageName.utf8.count <= 255,
+              packageName.range(of: #"\A[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+\z"#,
+                                options: .regularExpression) != nil else {
+            return (false, L("无法核实应用包名。", "Could not verify the app’s package name."))
         }
-        return result.exitCode == 0 && !result.timedOut
+        guard let expectedUser else {
+            return (false, L("无法核实安装时的 Android 用户，请在手机上打开应用。", "Could not verify the Android user from installation. Open the app on your device."))
+        }
+
+        do {
+            let devices = try await listDevices(adbPath: adbPath, enrichDetails: false)
+            let matches = devices.filter { $0.serial == device.serial }
+            guard let live = matches.first else {
+                return (false, L("未找到安装此应用的设备，请重新连接原设备后重试。", "Reconnect the device where you installed this app and try again."))
+            }
+            guard matches.count == 1 else {
+                return (false, L("多台设备的序列号相同，请只连接原设备后重试。", "Multiple devices have the same serial number. Connect only the original device and try again."))
+            }
+            guard live.state.isReady else {
+                return (false, L("原设备未就绪，当前状态为\(live.state.localizedLabel)。", "Original device status: \(live.state.localizedLabel)."))
+            }
+            if let old = device.model, let new = live.model, old != new {
+                return (false, L("设备型号与安装时不符，请连接原设备后重试。", "The device model has changed. Reconnect the original device and try again."))
+            }
+            guard let target = shellTarget(live), device.transportId == nil || live.transportId != nil else {
+                return (false, L("无法核实连接编号，请检查 ADB 并重新连接设备。", "Could not verify the transport ID. Check ADB and reconnect the device."))
+            }
+
+            // A new connection requires an explicit click. Never rebind an automatic launch.
+            let reconnected = live.transportId != device.transportId
+            if reconnected && action == .autoLaunch {
+                return (false, L("设备已重新连接，请手动点「启动应用」。", "The device reconnected. Click Launch App to continue."))
+            }
+            guard let user = await currentAndroidUser(adbPath: adbPath, device: live) else {
+                return (false, L("无法核实当前 Android 用户，请检查设备连接。", "Could not verify the Android user. Check the device connection."))
+            }
+            guard user == expectedUser else {
+                return (false, L("Android 用户已变更，请切回安装时的用户后重试。", "Switch back to the Android user who installed the app and try again."))
+            }
+            if reconnected {
+                let packages = try await runProcess(executable: adbPath,
+                    arguments: target + ["pm", "list", "packages", "--user", user, packageName], timeoutSeconds: 10)
+                guard packages.exitCode == 0, !packages.timedOut,
+                      packages.output.split(whereSeparator: \.isNewline).contains(where: {
+                          $0.trimmingCharacters(in: .whitespaces) == "package:\(packageName)"
+                      }) else {
+                    return (false, L("在重新连接的设备上未找到此应用，请检查设备和 Android 用户。", "This app was not found after reconnecting. Check the device and Android user."))
+                }
+            }
+
+            let latest = try await listDevices(adbPath: adbPath, enrichDetails: false)
+            guard latest.filter({ $0.serial == device.serial }) == [live] else {
+                return (false, L("设备连接再次变化，请检查连接后重试。", "The connection changed again. Check the device and try again."))
+            }
+            let intent = action == .appInfo
+                ? ["-a", "android.settings.APPLICATION_DETAILS_SETTINGS", "-d", "package:\(packageName)"]
+                : ["-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-p", packageName]
+            let result = try await runProcess(executable: adbPath,
+                arguments: target + ["am", "start", "--user", user] + intent, timeoutSeconds: 8)
+            guard result.exitCode == 0, !result.timedOut,
+                  result.output.range(of: #"(?im)^\s*(Error|Exception|SecurityException)"#, options: .regularExpression) == nil else {
+                return (false, action == .appInfo
+                    ? L("打开应用详情失败，请检查设备连接。", "Could not open app info. Check the device connection.")
+                    : L("启动失败，请检查设备连接以及应用是否有桌面入口。", "Launch failed. Check the device connection and whether the app has a launcher activity."))
+            }
+            return (true, action == .appInfo
+                ? L("已在 \(device.displayName) 打开应用详情页", "App info opened on \(device.displayName)")
+                : L("已在 \(device.displayName) 启动应用", "App launched on \(device.displayName)"))
+        } catch {
+            return (false, error.localizedDescription)
+        }
     }
 
     // MARK: - Wireless ADB (Connect / Disconnect / Pair)

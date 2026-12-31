@@ -8,7 +8,8 @@ let package = Package(
     ],
     products: [
         .library(name: "ClickAPKCore", targets: ["ClickAPKCore"]),
-        .executable(name: "ClickAPK", targets: ["ClickAPK"])
+        .executable(name: "ClickAPK", targets: ["ClickAPK"]),
+        .executable(name: "ClickAPKUpdater", targets: ["ClickAPKUpdater"])
     ],
     targets: [
         .target(
@@ -19,6 +20,10 @@ let package = Package(
             name: "ClickAPK",
             dependencies: ["ClickAPKCore"],
             path: "Sources/ClickAPK"
+        ),
+        .executableTarget(
+            name: "ClickAPKUpdater",
+            path: "Sources/ClickAPKUpdater"
         ),
         .executableTarget(
             name: "ClickAPKTestRunner",

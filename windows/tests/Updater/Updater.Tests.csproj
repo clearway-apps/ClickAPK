@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <!-- Use this assembly as the harmless ClickAPK.exe in test ZIPs. -->
+    <AssemblyName>ClickAPK</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Updater/PortableUpdate.cs" Link="PortableUpdate.cs" />
+    <Compile Include="../../src/Shared/Localization.cs" Link="Localization.cs" />
+  </ItemGroup>
+</Project>

@@ -1,4 +1,4 @@
-name: macOS release
+name: ClickAPK release
 
 on:
   workflow_dispatch:
@@ -62,14 +62,62 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: dmg-${{ matrix.arch }}-${{ github.run_attempt }}
+          name: package-${{ matrix.arch }}-${{ github.run_attempt }}
           path: dist/release/ClickAPK-*-macos-${{ matrix.arch }}.dmg
           if-no-files-found: error
           compression-level: 0
           retention-days: 1
 
+  windows:
+    needs: checks
+    runs-on: windows-2022
+    timeout-minutes: 35
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 8.0.x
+      - name: Check sources, release metadata and publishing logic
+        run: |
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'Unexpected checkout' }
+          python -B scripts/rehearse_macos.py --check-source
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B scripts/release_ci.py version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B scripts/ci_windows_release_tests.py
+      - name: Build and test the x64 app, Explorer extension and NSIS installer
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 || exit /b 1
+          python -B "%GITHUB_WORKSPACE%\windows\build\package.py"
+      - name: Verify unsigned ClickAPK files, installer and portable payload
+        run: python -B windows/packaging/verify-dist.py --require-unsigned --sevenzip "$env:ProgramFiles\7-Zip\7z.exe"
+      - name: Smoke-test the packaged Explorer extension without installation
+        run: |
+          $temp = Join-Path $env:RUNNER_TEMP 'ClickAPK-smoke'
+          & "$env:ProgramFiles\7-Zip\7z.exe" x '-y' "-o$temp" dist/windows/ClickAPK-Setup-x64.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dll = Get-ChildItem -LiteralPath $temp -Recurse -Filter ClickAPK.Shell.dll
+          Expand-Archive -LiteralPath dist/windows/ClickAPK-Windows-Tests.zip -DestinationPath $temp
+          & ./windows/packaging/test-shell.ps1 -Payload $dll.DirectoryName -SmokeExe "$temp\ClickAPK-Tests\ShellSmoke.exe"
+          # test-shell throws on failure. Its last native call intentionally rejects a malformed APK.
+          exit 0
+      - name: Stage only the versioned installer and portable ZIP
+        run: python -B scripts/release_ci.py stage-windows
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-windows-${{ github.run_attempt }}
+          path: dist/windows-stage/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   rehearse:
-    needs: build
+    needs: [build, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -78,7 +126,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: dmg-*-${{ github.run_attempt }}
+          pattern: package-*-${{ github.run_attempt }}
           merge-multiple: true
           digest-mismatch: error
           path: dist/candidate

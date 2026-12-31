@@ -384,6 +384,7 @@ public enum DeviceTaskStatus: Equatable, Sendable {
 
 public struct DeviceInstallTask: Identifiable, Equatable, Sendable {
     public let device: AndroidDevice
+    public var androidUser: String?
     public var status: DeviceTaskStatus
     public var rawLog: String
     public var startedAt: Date

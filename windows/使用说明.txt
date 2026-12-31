@@ -1,4 +1,4 @@
-ClickAPK  |  Windows 10 / 11 x64  |  测试版
+ClickAPK  |  Windows 10 / 11 x64
 
 默认跟随系统，可在「设置 → 界面语言」切换中文和英文。安装版的资源管理器预览在重新打开时使用新语言。
 To switch between English and Simplified Chinese, go to Settings → Language. The default is Follow system.
@@ -28,5 +28,9 @@ To switch between English and Simplified Chinese, go to Settings → Language. T
    安装历史保存在本机用户目录。历史重装需要原文件仍然存在。
    卸载安装版前请先退出软件。便携版没有注册系统扩展，退出后可删除解压目录。
 
-本测试版未做代码签名。Windows 可能提示发布者未知。请核对下载来源，将文件的 SHA-256 与同一版本的 SHA256SUMS.txt 比对，并保持系统安全保护开启。
+5. 每次启动检查一次 Windows 新版，也可从顶部工具栏手动检查。更新包会自动下载并校验。
+   主窗口在前台且没有待处理任务时，点「运行更新」升级并重启，点「稍后」继续使用。
+   请保留 ClickAPK.Updater.exe 和 ClickAPK.files。若程序文件被占用，请稍后重试。
+
+本版本未做代码签名。Windows 可能提示发布者未知。请核对下载来源，将文件的 SHA-256 与同一版本的 SHA256SUMS 比对，并保持系统安全保护开启。
 第三方组件信息见 licenses 和 adb/NOTICE.txt。

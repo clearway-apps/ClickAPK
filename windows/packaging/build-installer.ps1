@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory=$true, Position=0)][string]$Stage,
     [Parameter(Mandatory=$true, Position=1)][string]$Output,
-    [Parameter(Position=2)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.0.0',
+    [Parameter(Position=2)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '1.3.0',
     [string]$MSBuild = 'msbuild.exe',
     [string]$MakeNSIS = 'makensis.exe'
 )
@@ -12,7 +12,7 @@ $Output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPat
 if ($Output.StartsWith($Stage.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) {
     throw 'Output must be outside the portable stage.'
 }
-foreach ($file in 'ClickAPK.exe','ClickAPK.Inspect.exe','ClickAPK.ico') {
+foreach ($file in 'ClickAPK.exe','ClickAPK.Updater.exe','ClickAPK.files','ClickAPK.Inspect.exe','ClickAPK.ico') {
     if (!(Test-Path -LiteralPath (Join-Path $Stage $file) -PathType Leaf)) { throw "Missing $file" }
 }
 foreach ($file in 'ClickAPK.Shell.dll','ClickAPK.installed') {

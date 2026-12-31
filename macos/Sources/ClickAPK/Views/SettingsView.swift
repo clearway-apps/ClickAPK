@@ -81,6 +81,10 @@ struct SettingsView: View {
                 .padding(6)
             }
 
+            GroupBox(L("应用更新", "Application Updates")) {
+                UpdateView(viewModel: viewModel, inSettings: true)
+            }
+
             GroupBox(L("系统文件关联", "File Associations")) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L("将 \(ClickAPKApp.displayName) 设为 .apk / .apks / .xapk 默认打开方式后，在访达中直接双击即可触发安装。", "Set \(ClickAPKApp.displayName) as the default app to start installation by double-clicking an APK, APKS or XAPK file in Finder."))

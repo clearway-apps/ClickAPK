@@ -49,7 +49,7 @@ def source_files():
     required = FIXTURES | {Path(name) for name in ("LICENSE", "THIRD_PARTY_NOTICES.md", "README.md",
                            "README_zh_CN.md", "macos/Package.swift", "windows/ClickAPK.sln",
                            "macos/scripts/adb.lock", ".github/workflows/release.yml", ".github/workflows/ci.yml",
-                           ".github/workflows/windows-release.yml", "scripts/windows_release.py",
+                           "scripts/release_ci.py", "windows/build/package.py",
                            "windows/CHANGELOG.md", "windows/src/Desktop/Desktop.csproj")}
     ci.require(required.issubset(files), f"Missing source files: {sorted(required.difference(files))}")
     for path in files:
@@ -91,11 +91,12 @@ def rehearse(files):
             subprocess.run([sys.executable, "-B", "scripts/ci_release_tests.py"], check=True, env=env)
             subprocess.run(["swift", "run", "--package-path", "macos", "ClickAPKTestRunner"],
                            check=True, env=env)
+            subprocess.run(["./macos/scripts/test_updater.sh"], check=True, env=env)
             for arch in ("arm64", "x86_64"):
                 subprocess.run(["./macos/scripts/package_dmg.sh", "--arch", arch, "--output-dir", ci.DIR],
                                check=True, env=env)
-            hashes = ci.candidate(version, assemble=True)
-            ci.require(ci.candidate(version) == hashes, "Candidate changed during assembly")
+            hashes = ci.check_candidate(ci.DIR, ci.images(version), ci.SUMS, assemble=True)
+            ci.require(ci.check_candidate(ci.DIR, ci.images(version), ci.SUMS) == hashes, "Candidate changed during assembly")
             ci.DIR.rename(results / "candidate")
             (results / "SOURCE-SHA256SUMS").write_bytes(ci.checksums({source.name: ci.digest(source)}))
             (results / "build.txt").write_text(

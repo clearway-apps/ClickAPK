@@ -78,6 +78,7 @@ public partial class MainWindow
         var pendingCount=queue.Rows.Count(j=>!j.Finished);
         QueueTitle.Text = T("安装队列","Install queue")+(pendingCount>0?T($"  ·  {pendingCount} 项未完成",$"  ·  {pendingCount} pending"):"");
         RenderJobs();
+        QueueUpdatePrompt();
     }
 
     string lastDevices;
@@ -247,9 +248,10 @@ public partial class MainWindow
 
     async void Launch(Job j)
     {
-        var d=queue.Online(j.Device.Serial);
-        if(!DeviceQueue.SameSession(j.Device,d)||adb==null) {Error(T("原设备的连接已变化，请在手机上打开应用。","The connection changed. Open the app on your phone."));return;}
-        try { StatusLine.Text=await adb.LaunchAsync(d,j.Build.Info.PackageName,lifetime.Token,j.AndroidUser); }
+        if(adb==null) {Error(Fault);return;}
+        ++deviceActions;
+        try { StatusLine.Text=await adb.LaunchAsync(j.Device,j.Build.Info.PackageName,lifetime.Token,j.AndroidUser); }
         catch(Exception e) {Error(e.Message);}
+        finally { --deviceActions; QueueUpdatePrompt(); }
     }
 }

@@ -82,6 +82,7 @@ static class Program
         {
             await TestRunner(root.FullName);
             await TestDevices();
+            await TestLaunchAfterReconnect();
             await TestInstall(root.FullName);
             await TestObb(root.FullName);
         }
@@ -151,6 +152,51 @@ static class Program
         await Fails<AdbException>(() => client.PairAsync("example.com", "001234", Ct), "explicit pairing port");
         await Fails<AdbException>(() => client.ConnectAsync("device:0", Ct), "invalid port");
         await Fails<AdbException>(() => client.ConnectAsync("a b", Ct), "invalid address");
+    }
+
+    static async Task TestLaunchAfterReconnect()
+    {
+        var fake = new Fake(Check);
+        var client = new AdbClient(fake);
+        var original = (await client.ListAsync(Ct))[0];
+        Task Launch() => client.LaunchAsync(original, App, Ct, "10");
+
+        fake.Transport = "9";
+        await Launch();
+        Check(fake.Commands.Last() == $"-t 9 shell am start --user 10 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p {App}",
+            "launch on the original phone's new connection even with an emulator online");
+        Check(original.TransportId == "7", "launch leaves the installation session unchanged");
+        fake.Commands.Clear();
+        foreach (var devices in new[] {
+            "", "emulator-5554 device transport_id:2", "DEVICE1 offline transport_id:9",
+            "DEVICE1 unauthorized transport_id:9", "DEVICE1 device model:Other transport_id:9",
+            "DEVICE1 device model:Pixel_8", "DEVICE1 device transport_id:0",
+            "DEVICE1 device transport_id:9\nDEVICE1 device transport_id:10"
+        })
+        {
+            fake.DeviceList = () => devices;
+            await Fails<AdbException>(Launch, "no unique original device: " + devices);
+        }
+        Check(fake.Commands.All(c => c == "devices -l"), "no shell commands on an unverified device");
+
+        fake.DeviceList = null;
+        fake.User = "11";
+        await Fails<AdbException>(Launch, "different Android user on reconnect");
+        fake.User = "10";
+        fake.Installed = false;
+        await Fails<AdbException>(Launch, "missing package on reconnect");
+        fake.Installed = true;
+        int scans = 0;
+        fake.DeviceList = () => $"DEVICE1 device model:Pixel_8 transport_id:{9 + scans++}";
+        await Fails<AdbException>(Launch, "connection changed again before launch");
+        Check(!fake.Commands.Any(c => c.Contains("am start")), "failed launch checks never start an app");
+
+        fake.Transport = "";
+        fake.DeviceList = () => "DEVICE1 device model:Pixel_8";
+        var legacy = (await client.ListAsync(Ct)).Single();
+        await client.LaunchAsync(legacy, App, Ct, "10");
+        Check(fake.Commands.Last().StartsWith("-s DEVICE1 shell am start --user 10 "),
+            "legacy ADB without transport IDs still launches by serial");
     }
 
     static async Task TestInstall(string root)

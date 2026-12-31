@@ -46,7 +46,16 @@ final class InstallerViewModel: ObservableObject {
     @Published var showWirelessSheet: Bool = false
     @Published var defaultHandlerStatusMessage: String?
     @Published var toastMessage: String?
-    @Published var availableUpdate: AppUpdate?
+    @Published var isDropTargeted = false
+    @Published var pendingDrops = 0
+    @Published private var deviceActions = 0
+
+    var canRunUpdate: Bool {
+        guard !showSettings, !showHistory, !showWirelessSheet, !isWirelessBusy,
+              !isDropTargeted, pendingDrops == 0, deviceActions == 0,
+              activeConflict == nil, pendingIncomingURLs.isEmpty, queuedAPKs.isEmpty else { return false }
+        return stage == .idle || (stage == .installing && allTasksFinished)
+    }
 
     // Wireless ADB state
     @Published var recentWirelessEndpoints: [String] = []
@@ -481,6 +490,7 @@ final class InstallerViewModel: ObservableObject {
         let options = installOptions
         updateTask(for: device.serial) { task in
             task.status = .queued
+            task.androidUser = nil
             task.rawLog = ""
             task.startedAt = Date()
             task.finishedAt = nil
@@ -514,6 +524,12 @@ final class InstallerViewModel: ObservableObject {
             task.status = .installing(detail: isRetryAfterUninstall ? L("正在重新安装...", "Reinstalling…") : L("正在推送并安装...", "Transferring and installing…"))
         }
 
+        // Match installPackage's -s selector, including retries after a reconnect.
+        // Keep the original transport on the task for the separate launch checks.
+        let installTarget = AndroidDevice(serial: device.serial, state: device.state)
+        async let installationUser = androidUser == nil
+            ? ADBService.currentAndroidUser(adbPath: adbPath, device: installTarget)
+            : androidUser
         let outcome = await ADBService.installPackage(
             adbPath: adbPath,
             deviceSerial: device.serial,
@@ -542,9 +558,12 @@ final class InstallerViewModel: ObservableObject {
 
         switch outcome {
         case .success(let output):
+            let user = await installationUser
+            guard generation == activeInstallGeneration else { return }
             let detail = isRetryAfterUninstall ? L("已卸载旧版并安装成功", "Reinstalled successfully") : L("安装成功", "Installed successfully")
             updateTask(for: device.serial) { task in
                 if task.rawLog.isEmpty { task.rawLog = output }
+                task.androidUser = user
                 task.status = .succeeded(detail: detail, wasReinstall: isRetryAfterUninstall)
                 task.finishedAt = Date()
             }
@@ -555,17 +574,9 @@ final class InstallerViewModel: ObservableObject {
                 detail: detail
             )
 
-            if autoLaunchAfterInstall, let pkg = apk.packageName, !pkg.isEmpty {
-                Task {
-                    let res = await ADBService.launchApp(adbPath: adbPath, serial: device.serial, packageName: pkg)
-                    if res.success {
-                        await MainActor.run {
-                            self.updateTask(for: device.serial) { task in
-                                task.rawLog += L("\n--- 自动启动应用：\(res.message) ---\n", "\n--- Auto-launch: \(res.message) ---\n")
-                            }
-                        }
-                    }
-                }
+            if autoLaunchAfterInstall, apk.packageName?.isEmpty == false,
+               let task = tasks.first(where: { $0.device.serial == device.serial }) {
+                performPostInstallAction(.autoLaunch, for: task, adbPath: adbPath)
             }
 
             checkIfBatchCompleted(generation: generation)
@@ -809,24 +820,35 @@ final class InstallerViewModel: ObservableObject {
 
     // MARK: - Post-Install Device Actions
 
-    func launchApp(on device: AndroidDevice) {
-        guard let adbPath = resolvedADBPath, let pkg = currentAPK?.packageName, !pkg.isEmpty else {
-            showToast(L("未获取到应用包名，无法启动", "Cannot launch the app without its package name."))
+    func performPostInstallAction(_ action: ADBService.PostInstallAction, for task: DeviceInstallTask,
+                                  adbPath: String? = nil) {
+        guard case .succeeded = task.status, tasks.contains(where: {
+            $0.device.serial == task.device.serial && $0.finishedAt == task.finishedAt
+        }) else { return }
+        guard let adbPath = adbPath ?? resolvedADBPath else {
+            showToast(L("未检测到可用 ADB", "No ADB executable found"))
             return
         }
-        Task {
-            let result = await ADBService.launchApp(adbPath: adbPath, serial: device.serial, packageName: pkg)
-            self.showToast(result.success ? L("已在 \(device.displayName) 启动应用", "App launched on \(device.displayName)") : result.message)
-        }
-    }
-
-    func openAppSettings(on device: AndroidDevice) {
-        guard let adbPath = resolvedADBPath, let pkg = currentAPK?.packageName, !pkg.isEmpty else {
+        guard let pkg = currentAPK?.packageName, !pkg.isEmpty else {
+            showToast(L("无法核实应用包名。", "Could not verify the app’s package name."))
             return
         }
+        let generation = activeInstallGeneration
+        deviceActions += 1
         Task {
-            let ok = await ADBService.openAppSettings(adbPath: adbPath, serial: device.serial, packageName: pkg)
-            self.showToast(ok ? L("已在 \(device.displayName) 打开应用详情页", "App info opened on \(device.displayName)") : L("打开应用详情失败", "Could not open app info."))
+            defer { self.deviceActions -= 1 }
+            let result = await ADBService.performPostInstallAction(
+                action, adbPath: adbPath, device: task.device, packageName: pkg, expectedUser: task.androidUser
+            )
+            guard generation == self.activeInstallGeneration else { return }
+            if action == .autoLaunch {
+                self.updateTask(for: task.device.serial) { current in
+                    guard current.finishedAt == task.finishedAt else { return }
+                    current.rawLog += L("\n--- 自动启动应用：\(result.message) ---\n", "\n--- Auto-launch: \(result.message) ---\n")
+                }
+            } else {
+                self.showToast(result.message)
+            }
         }
     }
 

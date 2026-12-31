@@ -717,6 +717,8 @@ runAsyncTest("fourPointPreUninstallSafetyVerificationWithFakeADB") {
     }
 }
 
+runPostInstallTests()
+
 runTest("devicePollingPreservesManualSelection") {
     var picker = DeviceSelection()
     assertEqual(picker.decide(ready: [], autoInstall: true), .wait)
@@ -811,7 +813,7 @@ private func mockResponse(_ json: String, status: Int = 200, url: URL = latestRe
 }
 
 runAsyncTest("checkForNewerStableMacRelease") {
-    let update = await AppUpdate.check(currentVersion: "1.9.21") { request in
+    let update = try await AppUpdate.check(currentVersion: "1.9.21") { request in
         assertEqual(request.url, latestRelease)
         assertEqual(request.httpMethod, "GET")
         assertEqual(request.value(forHTTPHeaderField: "User-Agent"), "ClickAPK")
@@ -824,7 +826,7 @@ runAsyncTest("checkForNewerStableMacRelease") {
     assertEqual(update?.tag, "v1.10.0")
     assertEqual(update?.notes, "修复预览问题。")
     assertEqual(update?.summary, "修复预览问题。")
-    let changelog = await AppUpdate.check(currentVersion: "1.0.0") { _ in
+    let changelog = try await AppUpdate.check(currentVersion: "1.0.0") { _ in
         mockResponse(#"""
             {"tag_name":"v1.0.1","draft":false,"prerelease":false,"body":"### macOS\n\n- Show preview\n- New build"}
             """#)
@@ -834,7 +836,7 @@ runAsyncTest("checkForNewerStableMacRelease") {
     assertEqual(update?.releaseURL.absoluteString, "https://github.com/clearway-apps/ClickAPK/releases/tag/v1.10.0")
 
     for notes in ["", ",\"body\":null", ",\"body\":\"  \""] {
-        let newer = await AppUpdate.check(currentVersion: "1.1.9") { _ in
+        let newer = try await AppUpdate.check(currentVersion: "1.1.9") { _ in
             mockResponse("{\"tag_name\":\"v1.1.10\",\"draft\":false,\"prerelease\":false\(notes)}")
         }
         assertEqual(newer?.notes, "", "A new release does not require a body")
@@ -845,7 +847,7 @@ runAsyncTest("skipOlderDraftPrereleaseAndInvalidMacReleases") {
     for tag in ["v1.10.0", "v1.9.99", "v0.99.99", "v2.0.0-pre.1", "v2.0.0+1",
                 "2.0.0", "v02.0.0", "v2..0", "v2.0", "v2.0.0/", "v2.0.0?redirect",
                 "v2.0.0/../../other", "v9999999999999999999999999.0.0"] {
-        let update = await AppUpdate.check(currentVersion: "1.10.0") { _ in
+        let update = try? await AppUpdate.check(currentVersion: "1.10.0") { _ in
             mockResponse("{\"tag_name\":\"\(tag)\",\"draft\":false,\"prerelease\":false}")
         }
         assertEqual(update, nil, "Ignored \(tag)")
@@ -855,31 +857,39 @@ runAsyncTest("skipOlderDraftPrereleaseAndInvalidMacReleases") {
         #"{"tag_name":"v2.0.0","draft":false,"prerelease":true}"#,
         #"{"tag_name":"v2.0.0"}"#, "{}", "not JSON"
     ] {
-        let update = await AppUpdate.check(currentVersion: "1.0.0") { _ in mockResponse(json) }
+        let update = try? await AppUpdate.check(currentVersion: "1.0.0") { _ in mockResponse(json) }
         assertEqual(update, nil)
     }
-    let unknown = await AppUpdate.check(currentVersion: "unknown") { _ in
+    let unknown = try? await AppUpdate.check(currentVersion: "unknown") { _ in
         assertTrue(false, "Invalid local versions must not start requests")
         throw URLError(.badURL)
     }
     assertEqual(unknown, nil)
 }
 
-runAsyncTest("silentlyIgnoreMacUpdateCheckFailures") {
-    let newer = #"{"tag_name":"v2.0.0","draft":false,"prerelease":false}"#
-    for status in [403, 404, 429, 503] {
-        let update = await AppUpdate.check(currentVersion: "1.0.0") { _ in mockResponse(newer, status: status) }
-        assertEqual(update, nil, "Ignored HTTP \(status)")
-    }
-    let redirected = await AppUpdate.check(currentVersion: "1.0.0") { _ in
-        mockResponse(newer, url: URL(string: "https://api.github.com/repos/other/project/releases/latest")!)
-    }
-    assertEqual(redirected, nil)
-    for failure in [URLError.notConnectedToInternet, .timedOut] {
-        let update = await AppUpdate.check(currentVersion: "1.0.0") { _ in throw URLError(failure) }
-        assertEqual(update, nil)
+private func expectUpdateFailure(_ fetch: (URLRequest) async throws -> (Data, URLResponse)) async {
+    do {
+        _ = try await AppUpdate.check(currentVersion: "1.0.0", fetch: fetch)
+        assertTrue(false, "Never report a failed request as a valid release check")
+    } catch {
+        assertTrue(true, "Reported update failure")
     }
 }
+
+runAsyncTest("reportMacUpdateCheckFailuresSeparatelyFromCurrent") {
+    let newer = #"{"tag_name":"v2.0.0","draft":false,"prerelease":false}"#
+    for status in [403, 404, 429, 503] {
+        await expectUpdateFailure { _ in mockResponse(newer, status: status) }
+    }
+    await expectUpdateFailure { _ in
+        mockResponse(newer, url: URL(string: "https://api.github.com/repos/other/project/releases/latest")!)
+    }
+    for failure in [URLError.notConnectedToInternet, .timedOut] {
+        await expectUpdateFailure { _ in throw URLError(failure) }
+    }
+}
+
+runUpdateTests()
 
 print("\nAssertions: \(passed) passed, \(failed) failed")
 if failed > 0 {

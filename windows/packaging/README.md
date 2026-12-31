@@ -10,10 +10,10 @@ python build/package.py
 
 Windows 构建机使用 x64 Developer PowerShell、VS 2022 的 MSBuild、MSVC C++ 桌面工作负载、Windows 10 或 11 SDK、项目要求的 .NET SDK、Python 3.9 以上及 NSIS 3。推荐使用 NSIS 3.13。可以用 `-MSBuild` 和 `-MakeNSIS` 指定可执行文件。
 
-如果已有干净的应用目录，以下命令可单独构建安装包。目录内应包含主程序、`ClickAPK.Inspect.exe`、`ClickAPK.ico`、ADB、原生和托管依赖、声明文件。请将输出放在该目录以外。
+如果已有干净的应用目录，以下命令可单独构建安装包。目录内应包含主程序、`ClickAPK.Updater.exe`、由打包脚本生成的 `ClickAPK.files`、`ClickAPK.Inspect.exe`、`ClickAPK.ico`、ADB、原生和托管依赖、声明文件。请将输出放在该目录以外。
 
 ```powershell
-.\packaging\build-installer.ps1 -Stage .\stage\ClickAPK -Output ..\dist\windows\ClickAPK-Setup-x64.exe -Version 1.0.0
+.\packaging\build-installer.ps1 -Stage .\stage\ClickAPK -Output ..\dist\windows\ClickAPK-Setup-x64.exe -Version 1.3.0
 ```
 
 在 macOS 或 Linux 上，指定 llvm-mingw 的 x64 工具链和 NSIS 路径即可交叉构建。NSIS 的 `share/nsis` 必须包含 Unicode 安装程序资源及 System 插件。
@@ -22,7 +22,7 @@ Windows 构建机使用 x64 Developer PowerShell、VS 2022 的 MSBuild、MSVC C+
 export CXX=/path/to/llvm-mingw/bin/x86_64-w64-mingw32-clang++
 export MAKENSIS=/path/to/nsis/bin/makensis
 export NSISDIR=/path/to/nsis/share/nsis
-bash packaging/build-installer.sh stage/ClickAPK ../dist/windows/ClickAPK-Setup-x64.exe 1.0.0
+bash packaging/build-installer.sh stage/ClickAPK ../dist/windows/ClickAPK-Setup-x64.exe 1.3.0
 ```
 
 只编译原生 DLL 可使用 `bash src/Shell/build-cross.sh src/Shell/bin/Release`。原生 Windows 构建使用 `msbuild src/Shell/ClickAPK.Shell.vcxproj /p:Configuration=Release /p:Platform=x64`。NSIS 的启动程序为 x86 Unicode，安装前检查系统为原生 Windows x64。主程序、只读检查程序和 COM 扩展都是 x64。
@@ -39,6 +39,15 @@ bash packaging/build-installer.sh stage/ClickAPK ../dist/windows/ClickAPK-Setup-
 - 卸载从 Windows「已安装的应用」启动。程序会清除自己注册的组件并通知资源管理器刷新。若资源管理器仍持有旧 DLL，受占用的版本目录会保留，后续安装可再次清理。可在退出登录后检查残留。安装器不会强行结束 Explorer。
 - ZIP 中不含安装标记和 `ClickAPK.Shell.dll`，不会注册文件类型或加载资源管理器扩展。
 
+## 应用内更新
+
+安装版和便携版都带有独立更新器。构建脚本将两种包共有的文件列入 `ClickAPK.files`，记录相对路径和 SHA-256。这个内部清单用于校验替换范围。客户端下载的 EXE 或 ZIP 仍须通过同一 GitHub Release 的 `SHA256SUMS` 校验。
+
+用户确认后，主应用从临时目录启动更新器。更新器再次校验下载包，准备完成后发出 `READY`。只有收到 `GO` 并等到主进程退出，才允许修改现有程序。新版本首次显示主窗口时发出启动回执。
+
+- 安装版复用已有安装目录。更新器调用 NSIS 的 `/S /CLICKAPKUPDATE` 模式，延迟清理旧版本。若启动失败，更新器会尝试恢复原来的注册信息、卸载程序和快捷方式。普通安装和卸载仍按原流程处理。
+- 便携版在同一卷解压并备份需要替换的文件，保留用户添加的文件。未变化的 ADB 可以继续运行。若新版确实需要替换正被占用的 ADB，请在相关任务结束后重试。
+
 ## 悬停提示、预览和图标
 
 原生 DLL 实现 `IExtractIconW`、`IThumbnailProvider` 和 `IPreviewHandler`。保留 Windows 默认的缩略图隔离及低完整性预览宿主。预览在后台读取，切换文件时窗口可立即释放。没有可用文件名的流会临时复制到 LocalLow，最多 512 MiB。受限宿主可能无法打开网络路径或受策略保护的文件。
@@ -52,6 +61,8 @@ bash packaging/build-installer.sh stage/ClickAPK ../dist/windows/ClickAPK-Setup-
 每个宿主同时最多运行 4 个检查进程，单个进程上限 512 MiB，标准输出上限 4 MiB。图标、缩略图和预览的检查时限分别为 1.4、2.8 和 4 秒。超过限制、文件损坏或资源缺失时使用通用图标或显示无法预览。操作系统自身的同步文件访问耗时可能超出检查时限。
 
 ## 验证
+
+`python build/package.py --test-only` 运行 ZIP 路径、校验、锁定和回退测试。在 Windows 上还会执行 [进程交接测试](../tests/Updater/windows_handshake.py)，使用 .NET Framework 编译器生成两个临时测试程序，验证取消、确认、退出和新版启动回执。完整打包额外验证刚生成的便携 ZIP。
 
 完整打包后可在任意平台使用 7-Zip 验证两份成品的校验和、载荷一致性、安装目录页顺序、安装根目录注册、CLSID、原生 DLL 和离线检查程序。验证脚本默认读取仓库根目录的 `dist/windows/`，也可用 `--dir` 指定其他目录。该步骤不会启动安装器。
 

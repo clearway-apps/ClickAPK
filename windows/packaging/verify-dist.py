@@ -113,7 +113,8 @@ def check_header(installer):
                    '\\ClickAPK.Shell.dll', '\\PreviewHandlers', '\\Capabilities\\FileAssociations'):
         require(any(s.endswith(suffix) for s in strings), "Missing " + suffix)
     require(not any("userchoice" in s.lower() for s in strings), "Unexpected UserChoice reference")
-    print("PASS NSIS directory page, InstallRoot, Explorer restart, three file types and APK tooltip")
+    require("/CLICKAPKUPDATE" in strings, "Missing the updater's delayed cleanup mode")
+    print("PASS NSIS directory page, InstallRoot, Explorer restart, three file types, APK tooltip and updater")
 
 
 def main():
@@ -158,10 +159,14 @@ def main():
         portable_files = {p.split("/", 1)[1]: sha(z.read(p))
                           for p in z.namelist() if p.startswith("ClickAPK/") and not p.endswith("/")}
         require("ClickAPK.installed" not in common and common == portable_files, "Payload mismatch")
+        require("ClickAPK.Updater.exe" in common, "Missing the Windows updater")
+        manifest = (payload / "ClickAPK.files").read_text(encoding="utf-8").splitlines()
+        expected_manifest = [f"{value}  {name}" for name,value in common.items() if name != "ClickAPK.files"]
+        require(sorted(manifest) == sorted(expected_manifest), "Updater file list mismatch")
         if opt.require_unsigned:
             # Common files were compared byte-for-byte (by SHA-256) above.
             for file in (installer, uninstaller, dlls[0], payload / "ClickAPK.exe",
-                         payload / "ClickAPK.Inspect.exe", payload / "ClickAPK.Adb.dll",
+                         payload / "ClickAPK.Updater.exe", payload / "ClickAPK.Inspect.exe", payload / "ClickAPK.Adb.dll",
                          payload / "ClickAPK.Core.dll", payload / "ClickAPK.Packages.dll"):
                 check_unsigned(file)
             print("PASS no embedded signatures on ClickAPK executables and libraries")

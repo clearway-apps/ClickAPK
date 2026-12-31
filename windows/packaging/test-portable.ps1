@@ -25,7 +25,7 @@ function Get-ExtensionState {
 $before = (Get-ExtensionState) -join ';'
 try {
     Expand-Archive -LiteralPath (Resolve-Path -LiteralPath $PortableZip).Path -DestinationPath $Temp
-    foreach ($name in 'ClickAPK.exe','ClickAPK.Inspect.exe','ClickAPK.ico','adb\adb.exe','x64\libSkiaSharp.dll') {
+    foreach ($name in 'ClickAPK.exe','ClickAPK.Updater.exe','ClickAPK.files','ClickAPK.Inspect.exe','ClickAPK.ico','adb\adb.exe','x64\libSkiaSharp.dll') {
         if (!(Test-Path -LiteralPath "$Payload\$name" -PathType Leaf)) { throw "Missing $name" }
     }
     foreach ($name in 'ClickAPK.Shell.dll','ClickAPK.installed') {

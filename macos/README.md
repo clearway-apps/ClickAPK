@@ -6,16 +6,23 @@ macOS 版使用 SwiftUI，支持 macOS 13 及以上版本。构建需要 Xcode �
 
 在「设置 → 语言」中可选择「跟随系统」、简体中文或 English。访达的「快速查看」扩展只读取独立的语言偏好，重新预览文件时使用新语言。若 APK 提供对应语言的应用名称，预览会优先显示该名称。ADB 的原始输出保留原文。
 
+## 应用更新
+
+每次启动会检查一次 GitHub 最新稳定版。应用在后台下载与当前构建架构匹配的 DMG，并对照同一版本的 `SHA256SUMS` 校验。可在「设置 → 应用更新」中手动重试或取消下载。
+
+主窗口在前台且没有待处理任务时，选「运行更新」开始替换，或选「稍后」继续工作。独立更新器只读挂载 DMG，复核应用、扩展和版本，准备好后才让主程序退出。在原目录交换两份应用，收到新版启动确认后清理备份。请先把 ClickAPK 拖入可写的应用程序目录。若系统阻止启动，请保留系统安全设置并查看错误提示。
+
 ## 测试与本地构建
 
 以下命令都在 `macos/` 目录运行。从仓库根目录开始时，先执行 `cd macos`。测试会读取两端共用的 [APK、APKS 和 XAPK 样例](../windows/tests/Packages/Fixtures/)，请保留仓库目录结构。运行这些测试无需安装 Windows 工具链或连接手机。
 
 ```sh
 swift run ClickAPKTestRunner
+./scripts/test_updater.sh
 ./scripts/build_app.sh --output-dir ../dist/local
 ```
 
-第一条命令运行核心测试。第二条命令在仓库根目录的 `dist/local/` 生成 `ClickAPK.app`，包含访达预览与缩略图扩展。再次构建会替换该输出目录里的应用副本。此模式保留「应用程序」中已安装的版本，也不会主动注册扩展。
+第一条命令运行核心测试。第二条命令用临时 DMG 测试更新器、取消和回滚。第三条命令在仓库根目录的 `dist/local/` 生成 `ClickAPK.app`，包含访达预览与缩略图扩展。再次构建会替换该输出目录里的应用副本。此模式保留「应用程序」中已安装的版本，也不会主动注册扩展。
 
 **验证构建时请保留 `--output-dir`。** 不带参数运行 `build_app.sh` 或使用 `--install` 会进入安装流程。安装成功后，脚本会替换 `/Applications/ClickAPK.app`、注册扩展，并将匹配的旧应用副本移到废纸篓。
 
@@ -66,6 +73,7 @@ CLICKAPK_ADB_ARCHIVE="/path/to/platform-tools_r37.0.3-darwin.zip" \
 | --- | --- |
 | [Package.swift](Package.swift) | Swift 包和测试程序定义 |
 | [Sources/ClickAPK](Sources/ClickAPK/) | 主应用、设备选择与安装流程 |
+| [Sources/ClickAPKUpdater](Sources/ClickAPKUpdater/) | 校验、挂载、替换、重启和失败回滚 |
 | [Sources/ClickAPKCore](Sources/ClickAPKCore/) | 安装包解析、ADB、安装历史与更新检查 |
 | [APKPreviewExtension](Sources/APKPreviewExtension/) · [APKThumbnailExtension](Sources/APKThumbnailExtension/) | 访达快速查看与缩略图 |
 | [Resources/](Resources/) | 应用图标、版本、文件关联和扩展权限 |

@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 REPO = "clearway-apps/ClickAPK"
@@ -20,12 +21,15 @@ PLISTS = ("Info.plist", "PreviewExtension-Info.plist", "ThumbnailExtension-Info.
 VERSION = r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}"
 HEX = r"[0-9a-f]{64}"
 SUMS = "SHA256SUMS"
+# Both desktop clients bound the amount of data downloaded automatically.
+MAX_PACKAGE_BYTES = 256 * 1024 * 1024
+MAX_SUMS_BYTES = 64 * 1024
 # Builds distributed before GitHub Releases are absent from the GitHub API.
 PRE_GITHUB_VERSION = "1.1.0"
 PRE_GITHUB_BUILD = 2
 
 # The first public release uses just the Apple silicon image from this
-# verified two-image rehearsal. Later versions keep the two-image contract.
+# verified two-image rehearsal. New releases include all four packages.
 ARM_ONLY = "1.2.0"
 ARM_SOURCE = "948f812d4ba06d6dcccc87838566c0f91b325637"
 ARM_RUN = "52449531614"
@@ -76,14 +80,47 @@ def changelog(path, version, *, allow_unreleased=False):
     return versions[0][1]
 
 
+def release_metadata(*, allow_unreleased=False):
+    version, build, mac = metadata(allow_unreleased=allow_unreleased)
+    desktop = ET.parse("windows/src/Desktop/Desktop.csproj")
+    require(desktop.findtext(".//Version", "").strip() == version,
+            "Desktop.csproj and all three macOS plists must have the same X.Y.Z version")
+    identity = ET.parse("windows/src/Desktop/app.manifest").find("{*}assemblyIdentity")
+    require(identity is not None and identity.get("version") == version + ".0",
+            "The Windows application manifest must match the release version")
+    windows = changelog(Path("windows/CHANGELOG.md"), version, allow_unreleased=allow_unreleased)
+    notes = f"### macOS · Build {build}\n\n{mac}\n\n### Windows x64\n\n{windows}" if mac and windows else None
+    return version, build, notes
+
+
+def windows_files(version):
+    return [f"ClickAPK-{version}-windows-x64-{suffix}" for suffix in ("setup.exe", "portable.zip")]
+
+
+def stage_windows(version, source=Path("dist/windows"), stage=Path("dist/windows-stage")):
+    # The local manifest also lists an internal test kit. Copy only the two public files.
+    lines = (source / "SHA256SUMS.txt").read_text(encoding="ascii").splitlines()
+    stage.mkdir(parents=True)
+    local_files = ("ClickAPK-Setup-x64.exe", "ClickAPK-Portable-x64.zip")
+    for name, published in zip(local_files, windows_files(version)):
+        path = source / name
+        require(path.is_file() and not path.is_symlink(), f"Expected a regular file: {name}")
+        shutil.copyfile(path, stage / published)
+        require(lines.count(f"{digest(stage / published)}  {name}") == 1, f"Checksum mismatch for {name}")
+
+
 def images(version):
     return [f"ClickAPK-{version}-macos-{arch}.dmg" for arch in ("arm64", "x86_64")]
 
 
-def release_images(version):
+def packages(version):
+    return images(version) if version == ARM_ONLY else images(version) + windows_files(version)
+
+
+def release_files(version):
     if version == ARM_ONLY:
         return [f"ClickAPK-{version}-macos-arm64.dmg"]
-    return images(version)
+    return packages(version)
 
 
 def digest(path):
@@ -99,7 +136,7 @@ def checksums(hashes):
 
 
 def candidate(version, assemble=False):
-    return check_candidate(DIR, images(version), SUMS, assemble=assemble)
+    return check_candidate(DIR, packages(version), SUMS, assemble=assemble)
 
 
 def check_candidate(directory, files, sums, *, assemble=False):
@@ -108,10 +145,12 @@ def check_candidate(directory, files, sums, *, assemble=False):
         expected.add(sums)
     require({p.name for p in directory.iterdir()} == expected, "Missing or unexpected candidate files")
     for path in directory.iterdir():
-        require(path.is_file() and not path.is_symlink() and 0 < path.stat().st_size < 2**31,
-                "Expected a nonempty regular release file smaller than 2 GiB")
+        limit = MAX_SUMS_BYTES if path.name == sums else MAX_PACKAGE_BYTES
+        require(path.is_file() and not path.is_symlink() and 0 < path.stat().st_size <= limit,
+                f"Expected a regular file of 1 to {limit} bytes for the updater: {path.name}")
     hashes = {name: digest(directory / name) for name in files}
     manifest = checksums(hashes)
+    require(len(manifest) <= MAX_SUMS_BYTES, "Checksum file exceeds the updater limit")
     if assemble:
         (directory / sums).write_bytes(manifest)
     else:
@@ -136,15 +175,14 @@ def summary(version, notes):
 [Download the candidate]({os.environ['CANDIDATE_URL']}). The SHA256SUMS digest is `{checksum}`.
 
 Do not tag this build. Choose a version and build above {PRE_GITHUB_VERSION} ({PRE_GITHUB_BUILD})
-and all later stable releases. Update the three plists, add matching versioned notes
-in CHANGELOG.md and repeat the rehearsal on the reviewed commit.""", file=out)
+and all later stable releases. Update both platforms and their changelogs and repeat the rehearsal on the reviewed commit.""", file=out)
             return
         print(f"""## ClickAPK {version} rehearsal
 
-[Download both disk images and SHA256SUMS]({os.environ['CANDIDATE_URL']}). No tag or release was created.
+[Download both disk images, the Windows installer, portable ZIP and SHA256SUMS]({os.environ['CANDIDATE_URL']}). No tag or release was created.
 
 Check the manifest digest below, run `shasum -a 256 -c SHA256SUMS` in the extracted folder,
-and test both images. **Only after approval**, use a local checkout of {REPO} with the reviewed commit.
+and test all four packages. **Only after approval**, use a local checkout of {REPO} with the reviewed commit.
 
 ```sh
 git fetch origin main
@@ -226,7 +264,7 @@ def build_commit(version, build, sha, run_id, expected):
 
 
 def remote_files(release, version, expected, *, complete=True):
-    return check_remote(release, release_images(version), SUMS, expected, complete=complete)
+    return check_remote(release, release_files(version), SUMS, expected, complete=complete)
 
 
 def check_remote(release, files, sums, expected, *, complete=True):
@@ -267,6 +305,10 @@ def current(version, build, expected):
         remote_files(release, version, expected)
         print("This exact version was published already. Latest was left untouched.")
         return release
+    for item in releases:
+        legacy = re.fullmatch(rf"v({VERSION})-windows", item["tag_name"])
+        if legacy and not item["draft"]:
+            require(number(version) > number(legacy[1]), "Increase the Windows version")
     prior = [r["tag_name"][1:] for r in releases if not r["draft"] and not r["prerelease"]
              and re.fullmatch("v" + VERSION, r["tag_name"])]
     if prior:
@@ -280,7 +322,7 @@ def release_notes(version, changes):
     source_url = f"https://github.com/{REPO}/tree/v{version}"
     chinese_url = f"https://github.com/{REPO}/blob/v{version}/README_zh_CN.md#下载"
     if version == ARM_ONLY:
-        image = release_images(version)[0]
+        image = release_files(version)[0]
         return f"""Apple silicon (ARM64) only · macOS 13 or later · Build 3
 
 {changes}
@@ -294,18 +336,25 @@ def release_notes(version, changes):
 This ad hoc build is **not notarized**. macOS may block the first launch. Read [Apple’s guidance](https://support.apple.com/en-us/102445) before opening it.
 
 [English guide]({source_url}#download) · [简体中文]({chinese_url}) · [Build source](https://github.com/{REPO}/tree/{ARM_SOURCE}) · [GitHub Actions](https://github.com/{REPO}/actions/runs/{ARM_RUN})"""
+    download = f"https://github.com/{REPO}/releases/download/v{version}"
+    arm, intel = images(version)
+    setup, portable = windows_files(version)
     return f"""{changes}
 
-### Download for macOS 13+
+### 下载与安装 / Download and install
 
-- Apple silicon (M series) · `{images(version)[0]}`
-- Intel · `{images(version)[1]}`
+| 平台 / Platform | 下载 / Download |
+| --- | --- |
+| macOS 13+ · Apple 芯片 / Apple silicon | [`{arm}`]({download}/{arm}) |
+| macOS 13+ · Intel | [`{intel}`]({download}/{intel}) |
+| Windows 10 22H2 / 11 · x64 安装版 / Installer | [`{setup}`]({download}/{setup}) |
+| Windows 10 22H2 / 11 · x64 便携版 / Portable | [`{portable}`]({download}/{portable}) |
 
-Both disk images include ADB. Compare the file's SHA-256 with `{SUMS}`.
-These ad hoc builds are **not notarized** and macOS may block first launch.
-Read the [installation guide]({source_url}#download) and [Apple's guidance](https://support.apple.com/en-us/102445).
+请对照 [`{SUMS}`]({download}/{SUMS}) 核对所选文件的 SHA-256。Mac 版未经公证，Windows 版未签名，请保持系统安全保护开启。
 
-[macOS source and build scripts]({source_url}/macos) · [简体中文]({chinese_url}) · [Windows]({source_url}/windows) · [Telegram chat]({TELEGRAM_CHAT})"""
+Verify the file you downloaded against [`{SUMS}`]({download}/{SUMS}) using `shasum -a 256` on macOS or `Get-FileHash -Algorithm SHA256` in PowerShell. Mac builds are **not notarized**. **Unsigned** Windows builds may trigger a system warning. Keep system protections enabled.
+
+[English guide]({source_url}#download) · [简体中文]({chinese_url}) · [macOS]({source_url}/macos) · [Windows]({source_url}/windows) · [Telegram chat]({TELEGRAM_CHAT})"""
 
 
 def publish(version, notes, release, hashes, *, directory=DIR):
@@ -368,7 +417,7 @@ def promote(command, version, build, notes):
             # files before creating any draft. Never pass an Intel path to gh.
             with tempfile.TemporaryDirectory() as tmp:
                 directory = Path(tmp)
-                image, = release_images(version)
+                image, = release_files(version)
                 shutil.copyfile(DIR / image, directory / image)
                 selected = {image: digest(directory / image)}
                 (directory / SUMS).write_bytes(checksums(selected))
@@ -383,9 +432,11 @@ def promote(command, version, build, notes):
 
 if __name__ == "__main__":
     command = sys.argv[1]
-    metadata_values = metadata(allow_unreleased=command in ("version", "assemble", "summary"))
+    metadata_values = release_metadata(allow_unreleased=command in ("version", "stage-windows", "assemble", "summary"))
     if command == "version":
         print(metadata_values[0])
+    elif command == "stage-windows":
+        stage_windows(metadata_values[0])
     elif command == "assemble":
         candidate(metadata_values[0], assemble=True)
     elif command == "summary":
@@ -393,4 +444,4 @@ if __name__ == "__main__":
     elif command in ("plan", "publish"):
         promote(command, *metadata_values)
     else:
-        raise SystemExit("Expected version, assemble, summary, plan or publish")
+        raise SystemExit("Expected version, stage-windows, assemble, summary, plan or publish")

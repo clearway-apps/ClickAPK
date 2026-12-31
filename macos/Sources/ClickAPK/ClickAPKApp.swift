@@ -3,7 +3,24 @@ import AppKit
 import ClickAPKCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    static weak var mainWindow: NSWindow?
+    static weak var mainWindow: NSWindow? {
+        didSet { acknowledgeUpdate() }
+    }
+    private static var launchToken = ProcessInfo.processInfo.environment["CLICKAPK_UPDATE_TOKEN"]
+
+    private static func acknowledgeUpdate() {
+        guard let token = launchToken, UUID(uuidString: token) != nil,
+              let window = mainWindow, window.isVisible else { return }
+        launchToken = nil
+        DistributedNotificationCenter.default().postNotificationName(
+            Notification.Name("com.clickapk.installer.updateLaunched"), object: token,
+            userInfo: nil, deliverImmediately: true)
+    }
+
+    @objc private func windowBecameVisible(_ notification: Notification) {
+        Self.acknowledgeUpdate()
+    }
+
     private var pendingURLs: [URL] = []
     private var isFinishedLaunching = false
 
@@ -26,13 +43,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        // Once per process, independent of window reopens and incoming files.
-        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
-            Task(priority: .utility) { @MainActor in
-                if let update = await AppUpdate.check(currentVersion: version) {
-                    InstallerViewModel.shared.availableUpdate = update
-                }
-            }
+        NotificationCenter.default.addObserver(self, selector: #selector(windowBecameVisible),
+                                               name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        Self.acknowledgeUpdate()
+        // Once per process. Don't offer a failed update again on the recovery launch.
+        if AppUpdateController.version != nil, ProcessInfo.processInfo.environment["CLICKAPK_UPDATE_ROLLBACK"] != "1" {
+            AppUpdateController.shared.check()
         }
     }
 
@@ -58,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        AppUpdateController.shared.shutdown()
         ADBService.cancelAllInstalls()
     }
 

@@ -5,17 +5,6 @@ import ClickAPKCore
 
 struct ContentView: View {
     @ObservedObject var viewModel: InstallerViewModel
-    @State private var isDropTargeted = false
-    @State private var showUpdate = false
-    @State private var showUpdateNotes = false
-
-    private var canShowUpdate: Bool {
-        guard viewModel.availableUpdate != nil, !isDropTargeted,
-              !viewModel.showSettings, !viewModel.showHistory, !viewModel.showWirelessSheet,
-              viewModel.activeConflict == nil, viewModel.pendingIncomingURLs.isEmpty,
-              viewModel.queuedAPKs.isEmpty else { return false }
-        return viewModel.stage == .idle || (viewModel.stage == .installing && viewModel.allTasksFinished)
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,10 +12,7 @@ struct ContentView: View {
 
             Divider()
 
-            if canShowUpdate, showUpdate, let update = viewModel.availableUpdate {
-                updateBanner(update)
-                Divider()
-            }
+            UpdateView(viewModel: viewModel)
 
             Group {
                 if let apk = viewModel.currentAPK {
@@ -45,16 +31,6 @@ struct ContentView: View {
         }
         .frame(minWidth: 530, idealWidth: 560, minHeight: 410, idealHeight: 470)
         .background(Color(nsColor: .windowBackgroundColor))
-        .task(id: canShowUpdate) {
-            showUpdate = false
-            showUpdateNotes = false
-            guard canShowUpdate else { return }
-            // Let Finder open events and the gap between queued installs settle.
-            do {
-                try await Task.sleep(for: .seconds(1))
-                showUpdate = true
-            } catch { /* A new install or sheet interrupted the idle period. */ }
-        }
         .overlay(dropOverlay)
         .overlay(alignment: .bottom) {
             if let toast = viewModel.toastMessage {
@@ -70,7 +46,7 @@ struct ContentView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: viewModel.toastMessage)
-        .onDrop(of: [.fileURL], isTargeted: $isDropTargeted) { providers in
+        .onDrop(of: [.fileURL], isTargeted: $viewModel.isDropTargeted) { providers in
             handleDrop(providers: providers)
         }
         .sheet(isPresented: $viewModel.showSettings) {
@@ -104,55 +80,6 @@ struct ContentView: View {
     }
 
     // MARK: - Top Bar
-
-    private func updateBanner(_ update: AppUpdate) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: "arrow.down.circle")
-                .font(.title2)
-                .foregroundStyle(Color.accentColor)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(L("ClickAPK \(update.tag) 已发布", "ClickAPK \(update.tag) is available"))
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                Text(verbatim: update.notes.isEmpty ? L("前往 GitHub 下载并手动安装新版本。", "Download and install the update from GitHub.") : update.summary)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 0)
-            if !update.notes.isEmpty {
-                Button(L("更新说明", "Release Notes")) { showUpdateNotes = true }
-                    .popover(isPresented: $showUpdateNotes) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("ClickAPK \(update.tag)").font(.headline)
-                            ScrollView {
-                                Text(verbatim: update.notes)
-                                    .textSelection(.enabled)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                        .padding(16)
-                        .frame(width: 355, height: 215)
-                    }
-            }
-            Button(L("稍后", "Later")) {
-                viewModel.availableUpdate = nil
-            }
-            .help(L("下次启动时再检查更新", "Check again the next time you open ClickAPK"))
-            Button(L("前往 GitHub", "View on GitHub")) {
-                if NSWorkspace.shared.open(update.releaseURL) {
-                    viewModel.availableUpdate = nil
-                }
-            }
-            .buttonStyle(.borderedProminent)
-            .help(L("在浏览器中查看完整发行说明和下载选项", "Open the release notes and downloads in your browser"))
-        }
-        .controlSize(.small)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(Color.accentColor.opacity(0.08))
-    }
 
     private var topBar: some View {
         HStack(spacing: 8) {
@@ -674,10 +601,10 @@ struct ContentView: View {
                                 viewModel.retryDevice(task.device)
                             },
                             onLaunchApp: {
-                                viewModel.launchApp(on: task.device)
+                                viewModel.performPostInstallAction(.launch, for: task)
                             },
                             onOpenAppSettings: {
-                                viewModel.openAppSettings(on: task.device)
+                                viewModel.performPostInstallAction(.appInfo, for: task)
                             }
                         )
                     }
@@ -727,7 +654,7 @@ struct ContentView: View {
 
     private var dropOverlay: some View {
         Group {
-            if isDropTargeted {
+            if viewModel.isDropTargeted {
                 RoundedRectangle(cornerRadius: 12)
                     .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [8]))
                     .background(Color.accentColor.opacity(0.08).clipShape(RoundedRectangle(cornerRadius: 12)))
@@ -749,6 +676,7 @@ struct ContentView: View {
         let fileProviders = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
         guard !fileProviders.isEmpty else { return false }
 
+        viewModel.pendingDrops += 1
         let group = DispatchGroup()
         let lock = NSLock()
         var urls: [URL] = []
@@ -767,6 +695,7 @@ struct ContentView: View {
         }
 
         group.notify(queue: .main) {
+            defer { viewModel.pendingDrops -= 1 }
             guard !urls.isEmpty else { return }
             viewModel.openPackages(urls: urls)
         }

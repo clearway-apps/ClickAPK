@@ -25,11 +25,15 @@
 
 ## Download
 
-The [ClickAPK v1.2.0 (Build 3)](https://github.com/clearway-apps/ClickAPK/releases/tag/v1.2.0) disk image is for **Apple silicon (M series) running macOS 13 or later**.
+[ClickAPK v1.3.0](https://github.com/clearway-apps/ClickAPK/releases/tag/v1.3.0) supports macOS 13 or later, Windows 10 22H2 and Windows 11 x64. Install this release manually if you’re upgrading from an older version. Future updates can run in the app.
 
-**[Download ClickAPK for Apple silicon (ARM64)](https://github.com/clearway-apps/ClickAPK/releases/download/v1.2.0/ClickAPK-1.2.0-macos-arm64.dmg)** · [SHA256SUMS](https://github.com/clearway-apps/ClickAPK/releases/download/v1.2.0/SHA256SUMS)
+| Platform | Download |
+| --- | --- |
+| macOS · Apple silicon (M series) | [ARM64 disk image](https://github.com/clearway-apps/ClickAPK/releases/download/v1.3.0/ClickAPK-1.3.0-macos-arm64.dmg) |
+| macOS · Intel | [Intel disk image](https://github.com/clearway-apps/ClickAPK/releases/download/v1.3.0/ClickAPK-1.3.0-macos-x86_64.dmg) |
+| Windows x64 | [Installer](https://github.com/clearway-apps/ClickAPK/releases/download/v1.3.0/ClickAPK-1.3.0-windows-x64-setup.exe) · [Portable ZIP](https://github.com/clearway-apps/ClickAPK/releases/download/v1.3.0/ClickAPK-1.3.0-windows-x64-portable.zip) |
 
-Check **Apple menu → About This Mac** for your chip or processor. On Intel Macs, [build from source](#build-from-source).
+[SHA256SUMS](https://github.com/clearway-apps/ClickAPK/releases/download/v1.3.0/SHA256SUMS) covers all four files. Check **Apple menu → About This Mac** for your chip or processor.
 
 **Verify the download.** In Terminal, type `shasum -a 256` followed by a space, drag the DMG into the window and press Return. Compare the result with the entry for that file in `SHA256SUMS`. If they differ, discard the DMG.
 
@@ -37,7 +41,7 @@ Check **Apple menu → About This Mac** for your chip or processor. On Intel Mac
 
 **Upgrading from ClickAndroid on Mac.** Quit the old app first. ClickAPK imports its installer preferences on first launch and uses the same installation history. If you used the old app as your default, select ClickAPK again under **Settings → File Associations**.
 
-**Windows x64 (preview).** Check [GitHub Releases](https://github.com/clearway-apps/ClickAPK/releases) for a Windows prerelease tagged `vX.Y.Z-windows`. If none is listed, use the [Windows build guide](windows/README.md). The installer and portable app are unsigned. Windows may warn about an unknown publisher. Compare the download's SHA-256 with `SHA256SUMS.txt` from the same release and keep security protections enabled.
+**Windows x64.** The installer includes File Explorer previews. Extract the entire portable ZIP before launching. Both builds are unsigned. Windows may warn about an unknown publisher. Follow the [Windows verification guide](windows/README.md) and keep system protections enabled.
 
 ## Quick start
 
@@ -56,14 +60,14 @@ ClickAPK follows the system language on macOS and Windows. Chinese language sett
 
 **During a batch**, ClickAPK keeps the original targets. If a selected device disconnects and only another device is available, the next package waits for you to confirm the selection. Clearing all selections also survives automatic refreshes.
 
-After a successful install, launch the app on the device with **Launch App** or open its Android app details. Installation history stays on your Mac. Keep the original files if you want to reinstall from history.
+After a successful install, use **Launch App** or open the Android app details. Both actions stay on the original device and Android user. If you switch phones, reconnect the original phone and try again. Installation history stays on your Mac. Keep the original files if you want to reinstall from history.
 
 ### Packages and troubleshooting
 
 - **Split APKs.** Select the base APK and its matching splits together. ClickAPK groups loose APKs by package name and queues separate apps. For APKS and XAPK archives, macOS installs the enclosed APKs. Use a set that matches your device. The Mac app does not copy OBB expansion files.
 - **ADB.** Distribution builds include Android Debug Bridge. In **Settings → ADB**, check the active path, select a local executable or prefer the bundled copy. If a device is missing, check the cable and the authorization prompt on the phone.
 - **Conflicts.** Android can reject an update if signatures differ or the version is older. If ClickAPK offers to uninstall and retry, check the device, Android user and package name first. **Uninstalling can permanently erase that user’s app data.** Cancel if you need to keep it. Reinstallation can still fail.
-- **Updates to ClickAPK.** At launch, the Mac app checks GitHub for a newer stable release. **View on GitHub** opens the release page. You choose when to download and install the new DMG.
+- **Updates to ClickAPK.** Builds with the updater check GitHub once at launch. macOS downloads the stable DMG for your architecture. Windows downloads the matching installer or portable ZIP from the same release. After SHA-256 verification, the main window offers **Run Update** and **Later** when it’s in front and the queue is clear. Only **Run Update** replaces and restarts ClickAPK. Check again in **Settings → Application Updates** on macOS or from the Windows toolbar.
 
 ## Community and feedback
 

@@ -50,6 +50,8 @@ public partial class MainWindow : Window
         flow = new InstallFlow(queue,Render,AskAsync,Record);
         timer.Tick += async (_,_) => { if (IsVisible || HasWork) await Scan(); };
         Loaded += ConfigureOnce;
+        ContentRendered += UpdateStartup;
+        Activated += (_,_) => QueueUpdatePrompt();
         async void ConfigureOnce(object sender,RoutedEventArgs e)
         {
             Loaded -= ConfigureOnce;
@@ -63,6 +65,8 @@ public partial class MainWindow : Window
         {
             timer.Stop();
             lifetime.Cancel();
+            if (updatePhase != UpdatePhase.Installing && updatePhase != UpdatePhase.Downloading)
+                CleanUpdate();
             tray.Visible=false;
             tray.Dispose();
             appIcon?.Dispose();
@@ -108,6 +112,7 @@ public partial class MainWindow : Window
         Resources["Cancel"] = T("取消","Cancel");
         Resources["ConfirmInstall"] = T("确认安装","Confirm install");
         Resources["ClearFinished"] = T("清除已完成","Clear finished");
+        RenderUpdate();
         var version = typeof(MainWindow).Assembly.GetName().Version.ToString(3);
         VersionLabel.Text = (Program.Installed ? T("安装版","Installed") : T("便携版","Portable")) + "   ·   v" + version;
         // Refresh the controls in place. A language switch must never replace the queue
@@ -194,6 +199,13 @@ public partial class MainWindow : Window
     {
         RestoreWindow();
         if (files.Length==0) return;
+        if (updatePrompt != null)
+        {
+            // A file delivered by another instance takes priority over the update.
+            // This is an interruption, not the user's "Later" choice.
+            promptRequested = true;
+            updatePrompt.Close();
+        }
         // Remember the state at receipt, not when parsing happens to finish.
         var expected=queue.AutoTarget;
         requests.Enqueue((Task.Run(()=>BuildSnapshot.Capture(files)),expected,selected.Manual || readyScan && expected==null,expectedHashes));

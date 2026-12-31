@@ -145,6 +145,7 @@ public partial class MainWindow
         {
             pair.IsEnabled=connect.IsEnabled=false;
             status.Text=pairing?T("正在配对…","Pairing…"):T("正在连接…","Connecting…");
+            ++deviceActions;
             try
             {
                 status.Text=pairing?await adb.PairAsync(endpoint.Text,pwd.Password,lifetime.Token):
@@ -154,7 +155,7 @@ public partial class MainWindow
                 if(!pairing && dialog.IsVisible) dialog.Close();
             }
             catch(Exception ex) { status.Text=ex.Message;status.Foreground=Paint("#B13528"); }
-            finally {pwd.Clear(); pair.IsEnabled=connect.IsEnabled=true;}
+            finally {pwd.Clear(); pair.IsEnabled=connect.IsEnabled=true; --deviceActions; QueueUpdatePrompt();}
         }
         pair.Click+=(_,_)=>Run(true);
         connect.Click+=(_,_)=>Run(false);

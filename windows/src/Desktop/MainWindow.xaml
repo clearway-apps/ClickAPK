@@ -47,11 +47,14 @@
   </Style>
  </Window.Resources>
  <Grid>
-  <Grid.RowDefinitions><RowDefinition Height="66"/><RowDefinition/><RowDefinition Height="35"/></Grid.RowDefinitions>
+  <Grid.RowDefinitions><RowDefinition Height="66"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="35"/></Grid.RowDefinitions>
   <Border Background="White" BorderBrush="#DEE6EA" BorderThickness="0,0,0,1" Padding="22,0">
    <DockPanel LastChildFill="False">
     <Image x:Name="AppMark" Width="36" Height="36" Margin="0,0,11,0"/>
     <TextBlock Text="ClickAPK" FontWeight="Bold" FontSize="21" VerticalAlignment="Center" />
+    <Button DockPanel.Dock="Right" x:Name="CheckButton" Style="{StaticResource Quiet}" Click="CheckUpdates" VerticalAlignment="Center" ToolTip="{DynamicResource CheckUpdatesTip}">
+     <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE895;" FontSize="16" Margin="0,1,7,0"/><TextBlock Text="{DynamicResource CheckUpdatesTitle}"/></StackPanel>
+    </Button>
     <Button DockPanel.Dock="Right" Style="{StaticResource Quiet}" Click="OpenSettings" VerticalAlignment="Center" ToolTip="{DynamicResource SettingsTip}">
      <StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" FontSize="16" Margin="0,1,7,0"/><TextBlock Text="{DynamicResource SettingsTitle}"/></StackPanel>
     </Button>
@@ -60,7 +63,17 @@
     </Button>
    </DockPanel>
   </Border>
-  <Grid Grid.Row="1">
+  <Border x:Name="UpdateBar" Grid.Row="1" Visibility="Collapsed" Background="#EAF3FF" BorderBrush="#BDD8F5" BorderThickness="0,0,0,1" Padding="21,9">
+   <DockPanel>
+    <Button x:Name="UpdateAction" DockPanel.Dock="Right" Style="{StaticResource Accent}" Click="UpdateClicked" Margin="8,0,0,0" Padding="14,5"/>
+    <Button x:Name="UpdateDismiss" DockPanel.Dock="Right" Style="{StaticResource Quiet}" Click="DismissUpdate" Padding="8,3"/>
+    <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+     <TextBlock x:Name="UpdateMessage" TextWrapping="Wrap" Foreground="#244A70" MaxHeight="62" TextTrimming="CharacterEllipsis"/>
+     <ProgressBar x:Name="UpdateProgress" Height="4" Margin="0,6,0,0" Foreground="#087B64" Visibility="Collapsed"/>
+    </StackPanel>
+   </DockPanel>
+  </Border>
+  <Grid Grid.Row="2">
    <Grid.ColumnDefinitions><ColumnDefinition Width="275"/><ColumnDefinition/></Grid.ColumnDefinitions>
    <Border Background="White" BorderBrush="#DEE6EA" BorderThickness="0,0,1,0" Padding="18,18,18,20">
     <DockPanel>
@@ -112,7 +125,7 @@
     </ScrollViewer>
    </Grid>
   </Grid>
-  <Border Grid.Row="2" Background="White" BorderBrush="#DCE4E8" BorderThickness="0,1,0,0" Padding="21,0">
+  <Border Grid.Row="3" Background="White" BorderBrush="#DCE4E8" BorderThickness="0,1,0,0" Padding="21,0">
    <DockPanel>
     <TextBlock DockPanel.Dock="Right" x:Name="VersionLabel" Style="{StaticResource Caption}" Margin="16,0,0,0"/>
     <Ellipse x:Name="Indicator" VerticalAlignment="Center" Fill="#C18B19" Width="8" Height="8" Margin="0,0,8,0"/>

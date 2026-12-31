@@ -20,6 +20,16 @@ static class Program
     private static readonly string Mode = Installed ? "Desktop" : "Portable";
     private static readonly SecurityIdentifier User = WindowsIdentity.GetCurrent().User;
     private static readonly string Channel = $"ClickAPK.{Mode}.v1.{Process.GetCurrentProcess().SessionId}.{User.Value}";
+    internal static bool Restored { get; private set; }
+    static string readyEvent;
+
+    internal static void SignalReady()
+    {
+        if (readyEvent == null) return;
+        using var started = EventWaitHandle.OpenExisting(readyEvent);
+        started.Set();
+        readyEvent = null;
+    }
 
     [STAThread]
     public static int Main(string[] args)
@@ -28,6 +38,20 @@ static class Program
         {
             var settings = Settings.Load();
             settings.ApplyLanguage();
+            var signal = Environment.GetEnvironmentVariable("CLICKAPK_UPDATE_READY");
+            Restored = Environment.GetEnvironmentVariable("CLICKAPK_UPDATE_FAILED") == "1";
+            Environment.SetEnvironmentVariable("CLICKAPK_UPDATE_READY", null);
+            Environment.SetEnvironmentVariable("CLICKAPK_UPDATE_FAILED", null);
+            if (signal != null && System.Text.RegularExpressions.Regex.IsMatch(signal,
+                    @"\ALocal\\ClickAPK\.Update\.[0-9a-f]{32}\.Started\z")) readyEvent = signal;
+            if (!Restored && readyEvent == null &&
+                Mutex.TryOpenExisting(@"Local\ClickAPK.Updating." + Mode + ".v1", out var updating))
+            {
+                updating.Dispose();
+                MessageBox.Show(T("正在更新 ClickAPK，请稍后重新打开安装包。",
+                    "ClickAPK is updating. Please reopen the package after the update."), "ClickAPK");
+                return 1;
+            }
             string[] files = args.Select(Path.GetFullPath).ToArray();
             using var instance = new Mutex(true,@"Local\ClickAPK."+Mode+".v1",out bool first);
             if (!first)

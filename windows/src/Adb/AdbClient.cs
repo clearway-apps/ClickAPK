@@ -210,11 +210,7 @@ public sealed partial class AdbClient
             var version = Regex.Match(pm.Output, @"(?m)^package:" + Regex.Escape(package) + @"\s+versionCode:(\d+)");
             if (version.Success && long.TryParse(version.Groups[1].Value, out long value)) return value;
         }
-        else
-        {
-            string list = Required(await Shell(device, ct, "pm", "list", "packages", "--user", user, package).ConfigureAwait(false), T("查找已安装应用", "find the installed app"));
-            if (!HasPackage(list, package)) return null;
-        }
+        else if (!await IsInstalledForUserAsync(device, package, user, ct).ConfigureAwait(false)) return null;
         string details = Required(await Shell(device, ct, "dumpsys", "package", package).ConfigureAwait(false), T("读取版本", "read the installed version"));
         Match code = Regex.Match(details, @"(?m)^\s*versionCode=(\d+)\b");
         if (!code.Success || !long.TryParse(code.Groups[1].Value, out long result))
@@ -225,16 +221,53 @@ public sealed partial class AdbClient
     private static bool HasPackage(string output, string package) =>
         output.Split('\n').Any(s => s.Trim() == "package:" + package || s.Trim().StartsWith("package:" + package + " ", StringComparison.Ordinal));
 
+    private async Task<bool> IsInstalledForUserAsync(Device device, string package, string user, CancellationToken ct)
+    {
+        string list = Required(await Shell(device, ct, "pm", "list", "packages", "--user", user, package)
+            .ConfigureAwait(false), T("查找已安装应用", "find the installed app"));
+        return HasPackage(list, package);
+    }
+
+    // Only an explicit launch can follow a reconnected device. Keep the job's
+    // original transport intact for the queue and all installation checks.
+    private async Task<Device> ResolveLaunchTargetAsync(Device original, CancellationToken ct)
+    {
+        var devices = await ListAsync(ct).ConfigureAwait(false);
+        var matches = devices.Where(d => d.Serial == original.Serial).ToArray();
+        if (matches.Length == 0)
+            throw new AdbException(T("未找到安装此应用的设备，请重新连接后再点「启动」。",
+                "Reconnect the device where you installed this app, then click Launch again."), true);
+        if (matches.Length > 1)
+            throw new AdbException(T("多台设备的序列号相同，请只连接安装此应用的设备后重试。",
+                "Multiple devices have the same serial number. Connect only the device where you installed this app and try again."), true);
+        var target = matches[0];
+        if (!target.Ready)
+            throw new AdbException(T($"原设备未就绪（{target.StateLabel}）。请在连接恢复后再点「启动」。",
+                $"The original device is not ready ({target.StateLabel}). Click Launch again once it is connected."), true);
+        if (ValidTransport(original.TransportId) && !ValidTransport(target.TransportId))
+            throw new AdbException(T("ADB 未返回设备连接编号，请检查 ADB 版本并重新连接设备。",
+                "ADB did not report a transport ID. Check your ADB version and reconnect the device."), true);
+        if (original.Model.Length > 0 && target.Model.Length > 0 && original.Model != target.Model)
+            throw new AdbException(T("设备型号与安装时不符，请连接原设备后重试。",
+                "The device model has changed. Reconnect the original device and try again."), true);
+        return target;
+    }
+
     public async Task<string> LaunchAsync(Device device, string package, CancellationToken ct, string? expectedUser = null)
     {
         CheckPackage(package);
-        string user = await UserAsync(device, ct).ConfigureAwait(false);
+        var target = expectedUser == null ? device : await ResolveLaunchTargetAsync(device, ct).ConfigureAwait(false);
+        string user = await UserAsync(target, ct).ConfigureAwait(false);
         if (expectedUser != null)
         {
             if (user != expectedUser) throw new AdbException(T("Android 用户已变更，已停止启动", "The Android user changed. Launch cancelled."));
-            await VerifyDeviceAsync(device, ct).ConfigureAwait(false);
+            if (target.TransportId != device.TransportId &&
+                !await IsInstalledForUserAsync(target, package, user, ct).ConfigureAwait(false))
+                throw new AdbException(T("在重新连接的设备上未找到此应用，请检查设备和 Android 用户。",
+                    "This app was not found after reconnecting. Check the device and Android user."));
+            await VerifyDeviceAsync(target, ct).ConfigureAwait(false);
         }
-        string output = Required(await Shell(device, ct, "am", "start", "--user", user, "-a", "android.intent.action.MAIN",
+        string output = Required(await Shell(target, ct, "am", "start", "--user", user, "-a", "android.intent.action.MAIN",
             "-c", "android.intent.category.LAUNCHER", "-p", package).ConfigureAwait(false), T("启动应用", "launch the app"));
         if (Regex.IsMatch(output, @"(?im)^(Error|Exception|SecurityException)")) throw new AdbException(T("启动失败：", "Launch failed. ") + output);
         return T("已启动 ", "Launched ") + package;

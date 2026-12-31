@@ -1,4 +1,4 @@
-# ClickAPK Windows 测试版
+# ClickAPK for Windows
 
 [English overview](../README.md) · [简体中文概览](../README_zh_CN.md) · [Telegram 交流群](https://t.me/clickapk_chat)
 
@@ -6,11 +6,17 @@
 
 在「设置 → 界面语言」中可选择「跟随系统」、简体中文或 English。安装版将语言选项同步给资源管理器预览，新打开的预览会采用该选项。便携版将语言保存在自己的配置中，不更改资源管理器。
 
+## 应用更新
+
+每次启动检查一次 GitHub 上的 `vX.Y.Z` 正式版，也可在顶部工具栏点击「检查更新」。安装版只下载对应的安装器，便携版只下载 ZIP。程序对照同一版本的 `SHA256SUMS` 校验下载内容。检查失败时可手动重试。
+
+主窗口回到前台且安装队列空闲时会提示「运行更新」或「稍后」。点击「运行更新」会退出 ClickAPK，由独立更新器完成替换后重新打开。安装版保留原安装位置和扩展，便携版只替换解压目录中由程序管理的文件。请保留 `ClickAPK.Updater.exe` 和 `ClickAPK.files`。更新失败时会尝试恢复原版本，设置和历史记录保存在用户目录中。
+
 ## 下载与校验
 
-在 [GitHub Releases](https://github.com/clearway-apps/ClickAPK/releases) 查找带有 `-windows` 后缀的预发行版，如 `v1.0.0-windows`。如果尚未列出 Windows 版本，请按下文从源码构建。需要资源管理器集成时下载 `windows-x64-setup.exe` 结尾的安装包。便携版以 `windows-x64-portable.zip` 结尾，完整解压后运行 `ClickAPK.exe`。
+[ClickAPK v1.3.0](https://github.com/clearway-apps/ClickAPK/releases/tag/v1.3.0) 与 macOS 共用一个标签。需要资源管理器集成时下载[安装版](https://github.com/clearway-apps/ClickAPK/releases/download/v1.3.0/ClickAPK-1.3.0-windows-x64-setup.exe)。也可下载[便携版](https://github.com/clearway-apps/ClickAPK/releases/download/v1.3.0/ClickAPK-1.3.0-windows-x64-portable.zip)，完整解压后运行 `ClickAPK.exe`。从 v1.0.0-windows 升级时需手动安装一次。
 
-**测试版未签名。** Windows 可能提示发布者未知或显示 SmartScreen 警告。请确认下载来源，保持系统安全保护开启。在下载目录打开 PowerShell，执行以下命令，将下载文件的哈希值与同一版本 `SHA256SUMS.txt` 中对应文件名的值比对。校验值不一致时请勿运行。
+**Windows 版本未签名。** Windows 可能提示发布者未知或显示 SmartScreen 警告。请确认下载来源，保持系统安全保护开启。在下载目录打开 PowerShell，执行以下命令，将下载文件的哈希值与同一版本的 [`SHA256SUMS`](https://github.com/clearway-apps/ClickAPK/releases/download/v1.3.0/SHA256SUMS) 中对应文件名的值比对。校验值不一致时请勿运行。
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\ClickAPK-*-windows-x64-* | Format-List
@@ -27,7 +33,7 @@ Get-FileHash -Algorithm SHA256 .\ClickAPK-*-windows-x64-* | Format-List
 | `ClickAPK-Windows-Tests.zip` | 本地验收包，含三个测试安装包、原生扩展测试程序、PowerShell 脚本及说明。 |
 | `SHA256SUMS.txt` | 核对上述三个文件的 SHA-256 校验值。 |
 
-维护者请参阅 [Windows 发布流程](../docs/RELEASING.md#windows)。公开分发前请在两套目标系统完成兼容性测试，并复核第三方组件的分发条件。GitHub 预发行版只附带安装包、便携包和这两份文件的校验清单。验收工具包仅供本地测试。
+维护者请参阅 [Windows 发布流程](../docs/RELEASING.md#windows)。公开分发前请在两套目标系统完成兼容性测试，并复核第三方组件的分发条件。GitHub 正式版提供两个 Windows 包、两份 macOS 磁盘映像和统一的 `SHA256SUMS`。验收工具包仅供本地测试。
 
 ## 开发者使用流程
 
@@ -55,13 +61,14 @@ python3 build/package.py
 python3 packaging/verify-dist.py --require-unsigned --sevenzip /path/to/7zz
 ```
 
-使用 `--test-only` 只构建和测试，不生成发行包。`bin/`、`obj/` 和依赖缓存保留在 Windows 工程内。`verify-dist.py` 默认读取仓库根目录的 `dist/windows/`。`--require-unsigned` 检查 ClickAPK 自有的 8 个程序和库是否都没有嵌入签名，保留第三方文件的原始签名。
+使用 `--test-only` 只构建和测试，不生成发行包。`bin/`、`obj/` 和依赖缓存保留在 Windows 工程内。`verify-dist.py` 默认读取仓库根目录的 `dist/windows/`。`--require-unsigned` 检查 ClickAPK 自有的 9 个程序和库是否都没有嵌入签名，保留第三方文件的原始签名。
 
 Windows 上可以用 python 替代 python3。首次恢复依赖需要访问 NuGet。完整打包脚本默认下载固定版本的 Google Windows Platform-Tools 并核实 SHA-256，也可通过 `--platform-tools <本地压缩包>` 传入同一份原始 ZIP。编译器和 NSIS 未加入 PATH 时，设置 CXX、MAKENSIS 和 NSISDIR，参见[打包与资源管理器扩展说明](packaging/README.md)。
 
 | 模块 | 职责 |
 |---|---|
 | src/Desktop | C# WPF，文件入口与单实例转交、窗口、托盘、设备选择、设置和历史。 |
+| src/Updater | 在主程序退出后升级安装版或便携版，验证重启结果并处理回滚。 |
 | src/Core | 安装快照、目标选择、队列状态、传输与冲突流程。 |
 | src/Adb | 启动本机客户端、配对、设备规格、安装、卸载复核、OBB 传输与校验。 |
 | src/Packages | 二进制清单、资源表与图标、分包选择和安全提取。 |

@@ -37,6 +37,7 @@ VIAddVersionKey "LegalCopyright" "© 2026 Clearway"
 
 Var AppDir
 Var PreviousRoot
+Var Updating
 !define MUI_WELCOMEPAGE_TEXT "$(Welcome)"
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_DIRECTORYPAGE_TEXT_TOP "$(ChooseFolder)"
@@ -119,6 +120,17 @@ LangString InstallError ${LANG_SIMPCHINESE} "无法完成安装，请检查文�
         Abort
     ${EndIf}
     SetRegView 64
+    ; The updater keeps this gate from the old process's exit through the new
+    ; window's readiness signal. Block competing maintenance in that interval.
+    System::Call 'kernel32::OpenMutexW(i 0x00100000, i 0, w "Local\ClickAPK.Updating.Desktop.v1") p.r0'
+    ${If} $0 != 0
+        System::Call 'kernel32::CloseHandle(p r0)'
+        ${If} $Updating != 1
+            MessageBox MB_ICONSTOP|MB_OK "$(BusySetup)" /SD IDOK
+            SetErrorLevel 3
+            Abort
+        ${EndIf}
+    ${EndIf}
     System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Local\ClickAPK.Setup.v1") p.r0 ?e'
     Pop $1
     ${If} $0 == 0
@@ -159,6 +171,13 @@ LangString InstallError ${LANG_SIMPCHINESE} "无法完成安装，请检查文�
 !macroend
 
 Function .onInit
+    ${GetParameters} $0
+    ClearErrors
+    ${GetOptions} $0 "/CLICKAPKUPDATE" $1
+    ${IfNot} ${Errors}
+    ${AndIf} ${Silent}
+        StrCpy $Updating 1
+    ${EndIf}
     !insertmacro Init
     ; Both installers use the same Explorer CLSIDs. The old uninstaller
     ; would unregister the new handlers if it ran after a side-by-side install.
@@ -184,6 +203,11 @@ Function .onInit
         ${If} $5 == "ClickAPK.Installer.v1"
             StrCpy $PreviousRoot "$1"
         ${EndIf}
+    ${EndIf}
+    ${If} $Updating == 1
+    ${AndIf} $PreviousRoot != $INSTDIR
+        SetErrorLevel 7
+        Abort
     ${EndIf}
     ClearErrors
 FunctionEnd
@@ -323,7 +347,10 @@ Section "ClickAPK"
     IfErrors fail
     File /r "${STAGE}\*"
     File /oname=ClickAPK.Shell.dll "${SHELL_DLL}"
+    IfErrors fail
     IfFileExists "$AppDir\ClickAPK.exe" 0 fail
+    IfFileExists "$AppDir\ClickAPK.Updater.exe" 0 fail
+    IfFileExists "$AppDir\ClickAPK.files" 0 fail
     IfFileExists "$AppDir\ClickAPK.Inspect.exe" 0 fail
     IfFileExists "$AppDir\ClickAPK.Shell.dll" 0 fail
     ClearErrors
@@ -394,6 +421,9 @@ Section "ClickAPK"
     CreateShortcut "$SMPROGRAMS\ClickAPK.lnk" "$AppDir\ClickAPK.exe" "" "$AppDir\ClickAPK.ico"
     IfErrors fail
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+    ; Only the external updater knows whether the new window came up. Leave
+    ; the old directory available for rollback until that happens.
+    StrCmp $Updating 1 done
     !insertmacro RetireOldBuilds "$INSTDIR"
     ; Only retire the previous location once registration has succeeded.
     ; Running its uninstaller here would remove the new file associations.

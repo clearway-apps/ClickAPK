@@ -8,6 +8,7 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -86,8 +87,10 @@ def check_app_icon(desktop):
 def build_and_test():
     run("dotnet","build","ClickAPK.sln","-c","Release","-p:ShouldIncludeNativeSkiaSharp=false","-p:Version="+VERSION)
     check_app_icon(ROOT/"src/Desktop/bin/Release/net48")
-    for name in ("Core","Adb","Packages","Flow"):
+    for name in ("Core","Adb","Packages","Flow","Updater"):
         run("dotnet","run","--project",f"tests/{name}/{name}.Tests.csproj","-c","Release","--no-build")
+    if os.name == "nt":
+        run(sys.executable, "tests/Updater/windows_handshake.py")
     worker=ROOT/"src/Inspect/bin/Release/net8.0/ClickAPK.Inspect.dll"
     for name in ("fixture.apk","fixture.apks"):
         data=subprocess.check_output(["dotnet",str(worker),"--shell",str(ROOT/"tests/Packages/Fixtures"/name)])
@@ -129,16 +132,22 @@ def main():
             copy(ROOT/"src/Desktop/bin/Release/net48",stage,name)
         for name in ("ClickAPK.Inspect.exe","ClickAPK.Inspect.exe.config"):
             copy(ROOT/"src/Inspect/bin/Release/net48",stage,name)
+        copy(ROOT/"src/Updater/bin/Release/net48",stage,"ClickAPK.Updater.exe")
         for notice in (ROOT/"build/notices").glob("*.txt"):
             shutil.copy2(notice,stage/"licenses")
         for name in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
             copy(ROOT.parent,stage/"licenses",name)
         shutil.copy2(ROOT/"使用说明.txt",stage)
         platform_tools(options.platform_tools,stage)
-        for f in ("ClickAPK.exe","ClickAPK.Inspect.exe","x64/libSkiaSharp.dll"):
+        for f in ("ClickAPK.exe","ClickAPK.Updater.exe","ClickAPK.Inspect.exe","x64/libSkiaSharp.dll"):
             check_arch(stage/f,0x8664)
         for f in ADB_FILES[:3]:
             check_arch(stage/"adb"/f,0x14c)
+        # Track exactly the common files an update may replace. The ZIP and
+        # the installer ship the same UTF-8 manifest, including localized names.
+        files = "".join(f"{digest(item)}  {item.relative_to(stage).as_posix()}\n"
+                        for item in sorted(stage.rglob("*")) if item.is_file())
+        (stage/"ClickAPK.files").write_bytes(files.encode("utf-8"))
         with zipfile.ZipFile(portable,"w",zipfile.ZIP_DEFLATED,compresslevel=8) as zipout:
             for item in sorted(stage.rglob("*")):
                 if item.is_file():
@@ -146,6 +155,8 @@ def main():
         with zipfile.ZipFile(portable) as z:
             if z.testzip() or any(n.endswith((".installed",".Shell.dll",".pdb",".dylib")) for n in z.namelist()):
                 raise ValueError("Unexpected or damaged portable payload")
+        # Exercise the updater against this exact ZIP in a disposable directory.
+        run("dotnet","run","--project","tests/Updater/Updater.Tests.csproj","-c","Release","--no-build","--",portable)
         if os.name=="nt":
             run("powershell.exe","-NoProfile","-File","packaging/build-installer.ps1",stage,installer,VERSION)
         else:

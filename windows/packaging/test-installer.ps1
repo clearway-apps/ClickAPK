@@ -77,6 +77,8 @@ function Test-InstallCycle([string[]]$Targets) {
         foreach ($Root in $Targets) {
             $pass = if (!$oldRoot) { 'install' } elseif ($oldRoot -eq $Root) { 'upgrade' } else { 'move' }
             $arguments = '/S'
+            $update = $pass -eq 'upgrade' -and $Root -eq $CustomRoot
+            if ($update) { $arguments += ' /CLICKAPKUPDATE' }
             if ($pass -ne 'upgrade') {
                 if (Test-Path -LiteralPath "$Root\Uninstall.exe") { throw "Unexpected existing uninstaller in $Root" }
                 # NSIS requires /D= last and unquoted, even for paths with spaces.
@@ -95,7 +97,10 @@ function Test-InstallCycle([string[]]$Targets) {
             if ($entry.UninstallString -ne ('"' + $Root + '\Uninstall.exe"') -or
                 $entry.QuietUninstallString -ne ('"' + $Root + '\Uninstall.exe" /S') -or
                 !(Test-Path -LiteralPath "$Root\Uninstall.exe" -PathType Leaf)) { throw "Invalid uninstaller in $Root" }
-            foreach ($name in 'ClickAPK.exe','ClickAPK.installed','ClickAPK.Inspect.exe','ClickAPK.ico','ClickAPK.Shell.dll') {
+            if ($update -and !(Test-Path -LiteralPath "$previous\ClickAPK.exe" -PathType Leaf)) {
+                throw 'Setup retired the previous app before startup was confirmed.'
+            }
+            foreach ($name in 'ClickAPK.exe','ClickAPK.Updater.exe','ClickAPK.files','ClickAPK.installed','ClickAPK.Inspect.exe','ClickAPK.ico','ClickAPK.Shell.dll') {
                 if (!(Test-Path -LiteralPath "$dir\$name" -PathType Leaf)) { throw "Missing installed $name" }
             }
             $uninstaller = "$Root\Uninstall.exe"
@@ -166,7 +171,7 @@ if ($p.ExitCode -ne 7 -or (Test-Path -LiteralPath $Arp) -or [IO.File]::ReadAllTe
 Remove-Item -LiteralPath $conflict
 Write-Output 'PASS existing unrelated uninstaller preserved'
 Test-InstallCycle @($DefaultRoot, $DefaultRoot)
-Test-InstallCycle @($DefaultRoot, $CustomRoot)
+Test-InstallCycle @($DefaultRoot, $CustomRoot, $CustomRoot)
 # Exercise a conflicting provider on a clean profile without overwriting a real one.
 $testTip = $null
 try {

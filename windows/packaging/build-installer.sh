@@ -4,9 +4,9 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 stage="$(cd "${1:?Supply the portable stage directory}" && pwd)"
 output="${2:?Supply the output EXE path}"
-version="${3:-1.0.0}"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Expected a three-part version, e.g. 1.0.0" >&2; exit 1; }
-for f in ClickAPK.exe ClickAPK.Inspect.exe ClickAPK.ico; do
+version="${3:-1.3.0}"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Expected a three-part version, e.g. 1.3.0" >&2; exit 1; }
+for f in ClickAPK.exe ClickAPK.Updater.exe ClickAPK.files ClickAPK.Inspect.exe ClickAPK.ico; do
   [[ -s "$stage/$f" ]] || { echo "Missing $stage/$f" >&2; exit 1; }
 done
 for f in ClickAPK.Shell.dll ClickAPK.installed; do

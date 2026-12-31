@@ -24,6 +24,8 @@ jobs:
         working-directory: macos
       - run: swift run ClickAPKTestRunner
         working-directory: macos
+      - name: Exercise the updater against a disposable disk image
+        run: ./macos/scripts/test_updater.sh
       - run: python3 -B scripts/ci_release_tests.py
 
   windows:

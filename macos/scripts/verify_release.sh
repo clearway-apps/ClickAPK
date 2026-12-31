@@ -55,6 +55,9 @@ with open(sys.argv[1], "rb") as f:
     fi
 }
 check_bundle "$app" com.clickapk.installer ClickAPK ClickAPK
+updater="$app/Contents/Helpers/ClickAPKUpdater"
+[[ -x "$updater" && ! -L "$updater" && "$(lipo -archs "$updater")" == "$arch" ]] || fail "updater"
+codesign --verify --strict --all-architectures "$updater"
 check_bundle "$app/Contents/PlugIns/APKPreviewExtension.appex" com.clickapk.installer.preview APKPreviewExtension "ClickAPK Preview"
 check_bundle "$app/Contents/PlugIns/APKThumbnailExtension.appex" com.clickapk.installer.thumbnail APKThumbnailExtension "ClickAPK Thumbnailer"
 resources="$app/Contents/Resources"

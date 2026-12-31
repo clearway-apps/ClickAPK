@@ -69,6 +69,7 @@ echo "==> Building $APP_NAME ($ARCH, release)..."
 TRIPLE="$ARCH-apple-macosx13.0"
 BUILD_FLAGS=(--package-path "$MACOS_DIR" -c release --triple "$TRIPLE" --scratch-path "${CLICKAPK_SCRATCH_PATH:-${CLICKANDROID_SCRATCH_PATH:-$MACOS_DIR/.build}}")
 swift build "${BUILD_FLAGS[@]}" --product "$APP_NAME"
+swift build "${BUILD_FLAGS[@]}" --product ClickAPKUpdater
 BIN_DIR="$(swift build "${BUILD_FLAGS[@]}" --show-bin-path)"
 BIN_PATH="${BIN_DIR}/${APP_NAME}"
 
@@ -113,6 +114,12 @@ chmod +x "${STAGING_BUNDLE}/Contents/MacOS/${APP_NAME}"
 lipo "$STAGING_BUNDLE/Contents/MacOS/$APP_NAME" -verify_arch "$ARCH"
 strip -S "$STAGING_BUNDLE/Contents/MacOS/$APP_NAME"
 cp "${MACOS_DIR}/Resources/Info.plist" "${STAGING_BUNDLE}/Contents/Info.plist"
+UPDATER="${STAGING_BUNDLE}/Contents/Helpers/ClickAPKUpdater"
+mkdir -p "${STAGING_BUNDLE}/Contents/Helpers"
+cp "$BIN_DIR/ClickAPKUpdater" "$UPDATER"
+lipo "$UPDATER" -verify_arch "$ARCH"
+strip -S "$UPDATER"
+sign_component "$UPDATER"
 cp "${TMP_WORK_DIR}/AppIcon.icns" "${STAGING_BUNDLE}/Contents/Resources/AppIcon.icns"
 for format in "${DOCUMENT_FORMATS[@]}"; do
     doc="${TMP_WORK_DIR}/${format}DocumentIcon"

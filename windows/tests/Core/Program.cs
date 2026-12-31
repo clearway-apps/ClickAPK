@@ -68,3 +68,4 @@ try
 }
 finally { CultureInfo.CurrentUICulture = originalLanguage; }
 Console.WriteLine($"{n} queue checks passed.");
+await AppUpdateTests.Run(Check, args.Contains("--probe-windows-update"));

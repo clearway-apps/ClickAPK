@@ -71,7 +71,7 @@ class ReleaseTests(unittest.TestCase):
         self.upload = self.mock(ci.subprocess, "run")
         self.output = self.mock(ci.subprocess, "check_output")
         ci.DIR.mkdir(parents=True)
-        for name in ci.images(self.version):
+        for name in ci.packages(self.version):
             (ci.DIR / name).write_bytes(name.encode())
         self.hashes = ci.candidate(self.version, assemble=True)
         self.assets = [dict(name=n, state="uploaded", size=(ci.DIR / n).stat().st_size,
@@ -85,6 +85,16 @@ class ReleaseTests(unittest.TestCase):
         mock = patch.object(target, attribute)
         self.addCleanup(mock.stop)
         return mock.start()
+
+    def test_release_fits_updater_limits(self):
+        with patch.object(ci, "MAX_PACKAGE_BYTES", 8), self.assertRaisesRegex(ValueError, "updater"):
+            ci.candidate(self.version)
+        with patch.object(ci, "MAX_SUMS_BYTES", 8), self.assertRaisesRegex(ValueError, "updater"):
+            ci.candidate(self.version)
+        (ci.DIR / ci.SUMS).unlink()
+        with patch.object(ci, "MAX_SUMS_BYTES", 8), self.assertRaisesRegex(ValueError, "updater"):
+            ci.candidate(self.version, assemble=True)
+        self.assertFalse((ci.DIR / ci.SUMS).exists())
 
     def test_metadata(self):
         Path("macos/Resources").mkdir(parents=True)
@@ -148,10 +158,10 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ci.candidate(self.version)
 
-    def test_assembly_needs_both_images_and_nothing_else(self):
+    def test_assembly_needs_exactly_four_packages(self):
         manifest = ci.DIR / ci.SUMS
         manifest.unlink()
-        for name in ci.images(self.version):
+        for name in ci.packages(self.version):
             image = ci.DIR / name
             original = image.read_bytes()
             image.unlink()
@@ -262,7 +272,7 @@ class ReleaseTests(unittest.TestCase):
     def test_arm64_only_upload_preserves_original_candidate(self):
         version = ci.ARM_ONLY
         arm, intel = ci.images(version)
-        self.assertEqual(ci.release_images(version), [arm])
+        self.assertEqual(ci.release_files(version), [arm])
         self.assertNotIn(intel, ci.release_notes(version, "Highlights"))
         for name in self.hashes:
             (ci.DIR / name).unlink()
