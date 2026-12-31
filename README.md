@@ -17,8 +17,13 @@
 </p>
 
 <p align="center">
-  <img src="snapshots/overview-en.svg" width="760" alt="ClickAPK workflow showing package selection, package details and installation to Android devices">
+  <img src="snapshots/overview-en.svg" width="760" alt="ClickAPK showing an APK selected in Finder with its package name, version and SDK information">
 </p>
+<p align="center"><sub>Select an APK in Finder to see its package details.</sub></p>
+<p align="center">
+  <img src="snapshots/install-success-en.png" width="760" alt="ClickAPK showing a successful installation with options to launch the app, view logs and switch devices">
+</p>
+<p align="center"><sub>Install it and manage the connected device from the same window.</sub></p>
 
 ## What ClickAPK does
 
@@ -45,11 +50,6 @@ These examples show the preview for common package formats. Previewing reads the
   <img src="snapshots/main-window.png" width="540" alt="ClickAPK main window for dropping an APK, APKS or XAPK package and installing it to an Android device">
 </p>
 <p align="center"><em>Drop a package into ClickAPK to install it on a connected Android phone or emulator.</em></p>
-<p align="center">
-  <img src="snapshots/install-success-en.png" width="540" alt="ClickAPK showing a successful installation with options to launch the app, view logs and switch devices">
-</p>
-<p align="center"><em>After installation, launch the app, inspect logs or switch devices from the same window.</em></p>
-
 ## Download
 
 [ClickAPK v1.3.0](https://github.com/clearway-apps/ClickAPK/releases/tag/v1.3.0) supports macOS 13 or later, Windows 10 22H2 and Windows 11 x64. Install this release manually if you’re upgrading from an older version. Future updates can run in the app.

@@ -17,8 +17,13 @@
 </p>
 
 <p align="center">
-  <img src="snapshots/overview-zh.svg" width="760" alt="ClickAPK 工作流程图，展示选择安装包、查看安装包信息和安装到 Android 设备">
+  <img src="snapshots/overview-zh.svg" width="760" alt="ClickAPK 在访达中选中 APK 并显示包名、版本和 SDK 信息">
 </p>
+<p align="center"><sub>在访达中选中 APK，查看安装包信息。</sub></p>
+<p align="center">
+  <img src="snapshots/install-success-zh.png" width="760" alt="ClickAPK 显示安装成功，并提供启动应用、查看日志和切换设备的操作">
+</p>
+<p align="center"><sub>完成安装后，在同一窗口管理设备和应用。</sub></p>
 
 ## 功能简介
 
@@ -45,11 +50,6 @@ ClickAPK 是一款桌面端 Android 安装包查看与安装工具。它把安�
   <img src="snapshots/main-window-zh.png" width="540" alt="ClickAPK 主窗口，可拖入 APK、APKS 或 XAPK 安装包并安装到 Android 设备">
 </p>
 <p align="center"><em>将安装包拖入 ClickAPK，即可安装到已连接的 Android 手机或模拟器。</em></p>
-<p align="center">
-  <img src="snapshots/install-success-zh.png" width="760" alt="ClickAPK 显示安装成功，并提供启动应用、查看日志和切换设备的操作">
-</p>
-<p align="center"><em>安装完成后，可以在同一窗口启动应用、查看日志或切换设备。</em></p>
-
 ## 下载
 
 [ClickAPK v1.3.0](https://github.com/clearway-apps/ClickAPK/releases/tag/v1.3.0) 支持 macOS 13 及以上版本，以及 Windows 10 22H2 和 Windows 11 x64。使用旧版的用户请手动安装本版，后续版本可在应用内更新。
