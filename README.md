@@ -6,6 +6,7 @@
   <img src="snapshots/macos.svg" alt="macOS 13+">
   <a href="LICENSE"><img src="snapshots/license.svg" alt="License GPL-3.0"></a>
   <a href="https://t.me/clickapk_chat"><img src="snapshots/telegram.svg" alt="Join ClickAPK Chat on Telegram"></a>
+  <a href="https://linux.do/"><img src="snapshots/linux-do.svg" alt="Visit the LINUX DO community"></a>
 </p>
 <p align="center">
   <a href="#what-clickapk-does">What it does</a> ·

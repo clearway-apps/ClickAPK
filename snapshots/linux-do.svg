@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="95" height="22" role="img" aria-label="LINUX DO">
+  <title>LINUX DO</title>
+  <clipPath id="edge"><rect width="95" height="22" rx="5"/></clipPath>
+  <g clip-path="url(#edge)">
+    <rect width="59" height="22" fill="#334155"/>
+    <rect x="59" width="36" height="22" fill="#fbbf24"/>
+  </g>
+  <g font-family="Verdana,Arial,sans-serif" font-size="12" text-anchor="middle">
+    <text x="29.5" y="15" fill="#fff">LINUX</text>
+    <text x="77" y="15" fill="#18212f">DO</text>
+  </g>
+</svg>

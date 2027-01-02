@@ -6,6 +6,7 @@
   <img src="snapshots/macos.svg" alt="macOS 13+">
   <a href="LICENSE"><img src="snapshots/license.svg" alt="GPL-3.0 许可证"></a>
   <a href="https://t.me/clickapk_chat"><img src="snapshots/telegram.svg" alt="加入 ClickAPK Telegram 交流群"></a>
+  <a href="https://linux.do/"><img src="snapshots/linux-do.svg" alt="访问 LINUX DO 社区"></a>
 </p>
 <p align="center">
   <a href="#功能简介">功能简介</a> ·
